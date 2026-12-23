@@ -830,7 +830,7 @@
       const f = stream.film(e.clientX, e.clientY); if (f >= 0) return hear(f); if (r.n < 0) return go(0); if (r.n > stream.last) return go(stream.last); go(r.n + (r.side > (tall() ? 0.12 : 0) ? 1 : -1)); });
   }
 
-  /* ---- About: the cherry tree in its tray, against the page (js/bonsai.js) ---- */
+  /* ---- About: a pair of earphones, put down on the page (js/cord.js) ---- */
   async function openAbout() {
     const hero = $(".about-hero"), prints = $$(".photos__print"), canvas = $(".stream"), disc = $(".loader > [class]");
     let ok = false; try { ok = !!document.createElement("canvas").getContext("webgl2"); } catch {}
@@ -838,27 +838,23 @@
     root.classList.add("has-stream");
     try {
       const pictures = Promise.all(prints.map((p) => { const im = $("img", p); im.loading = "eager"; im.decoding = "sync"; return im.decode().catch(() => {}); })); // decoded behind the loading screen, not on the way down
-      const { createBonsai } = await import("./bonsai.js?v=3");
-      const stream = await createBonsai({
-        canvas, reduced, ticker: gsap.ticker, small: !finePointer || Math.min(window.innerWidth, window.innerHeight) < 700, night: () => currentTheme === "sumi", onProgress: (p) => disc && disc.style.setProperty("--load", p),
-        layout: (W, H) => { const h = onPage(hero), tall = W < 800, [a, b] = $$(".about-hero__name span").map(onPage), under = W <= H * 1.2 && !tall, unit = tall ? Math.min(W * 0.36, H * 0.215) : under ? Math.min(W * 0.30, (h.y + h.h * 0.80 - a.y - a.h) / 2.45) : Math.min(H * 0.29, W * 0.205); return { unit, x: tall ? W * 0.5 : (a.x + a.w + b.x) / 2 - unit * 0.16, base: h.y + h.h * (tall || under ? 0.80 : 0.865), petal: tall ? 1.25 : 1, edges: prints.map(onPage) }; },
+      const { createCord } = await import("./cord.js?v=3");
+      const stream = await createCord({
+        canvas, hero, ticker: gsap.ticker, small: !finePointer || Math.min(window.innerWidth, window.innerHeight) < 700, night: () => currentTheme === "sumi", onProgress: (p) => disc && disc.style.setProperty("--load", p),
+        // beside the sentence, on the same middle line; on a narrow screen, in the room under it
+        layout: (W, H) => { const h = onPage(hero), t = onPage($(".about-hero__text")), tall = W < 800 || W <= H * 1.1, top = t.y + t.h - h.y, foot = H - 76, unit = tall ? Math.min(W * 0.34, (foot - top) / 2.7) : Math.min(H * 0.275, W * 0.16); return { unit, x: W * (tall ? 0.52 : 0.76), y: tall ? (top + foot) / 2 : H * 0.5 }; },
       });
       await Promise.race([pictures, new Promise((r) => setTimeout(r, 2500))]);
-      $(".blossom").remove();
       const veil = (to, duration, done) => gsap.to(canvas, { opacity: to, duration: reduced ? 0 : duration, ease: "power2.inOut", overwrite: true, onComplete: done });
-      surfaceTo = (v, duration, done) => veil(1 - v, duration, done); // day and night: the tree goes, the page turns, the tree is back
+      surfaceTo = (v, duration, done) => veil(1 - v, duration, done); // day and night: the earphones go, the page turns, they are back
       gsap.set(canvas, { opacity: 0 }); veil(1, 1.6); setupModes(() => stream.recolor());
       loaded();
-      const controls = $(".controls"), soft = [controls, $(".gloss"), $(".about-hero__jp")], fade = () => { const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5)); for (const el of soft) el.style.opacity = f; controls.style.pointerEvents = f < 0.2 ? "none" : ""; };
+      const controls = $(".controls"), soft = [controls, $(".gloss")], fade = () => { const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5)); for (const el of soft) el.style.opacity = f; controls.style.pointerEvents = f < 0.2 ? "none" : ""; };
       window.addEventListener("scroll", fade, { passive: true }); shadeBar(); if (location.hostname === "localhost") window.__stream = stream; // for tuning
-      if (!reduced) { gsap.fromTo(".about-hero__name", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.out", delay: 0.2 }); gsap.fromTo([".bar", ...soft], { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.8, onComplete: fade }); }
+      if (!reduced) { gsap.fromTo(".about-hero__text", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.out", delay: 0.2 }); gsap.fromTo([".bar", ...soft], { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.8, onComplete: fade }); }
       window.addEventListener("load", () => stream.resize()); document.fonts.ready.then(() => stream.resize());
-      // move through the branches to shake petals loose; click for a gust
-      let x = 0;
-      hero.addEventListener("pointermove", (e) => { const d = Math.abs(e.clientX - x); x = e.clientX; if (e.pointerType !== "touch" && d < 200 && e.clientY < window.innerHeight * 0.55 && Math.abs(e.clientX - window.innerWidth * 0.5) < window.innerHeight * 0.36) stream.shake(d * 0.0009); });
-      hero.addEventListener("click", (e) => stream.blow(e.clientX < window.innerWidth / 2 ? 1 : -1));
       return true;
-    } catch (err) { console.warn("bonsai: falling back —", err); root.classList.remove("has-stream"); return false; }
+    } catch (err) { console.warn("cord: falling back —", err); root.classList.remove("has-stream"); return false; }
   }
 
   /* ---- the wave ----------------------------------------------------------
@@ -1428,32 +1424,16 @@
     startLenis();
     window.scrollTo(0, 0);
     openAbout().then((ok) => {
-      if (!ok) { openTree(); return loaded(); }
+      if (!ok) setupModes(); // no WebGL2: the sentence stands alone
       scrollBits();
-      setupPhotos(true);
+      setupPhotos(ok);
+      if (!ok) loaded();
     });
   }
-  // no WebGL2: the tree is written in characters, and so are the photographs as they arrive
-  function openTree() {
-    const canvas = $(".blossom");
-    const tree = canvas ? createBlossom(canvas) : null;
-    setupModes(() => tree && tree.recolor());
-    scrollBits();
-    setupPhotos();
-    if (!tree) return;
-    const chrome = [".bar", ".about-hero__jp", ".about-hero__gloss"];
-    if (reduced) return tree.grow(0);
-    gsap.set(chrome, { opacity: 0 });
-    fontsReady.then(() => {
-      tree.grow(4.2);
-      gsap.to(chrome, { opacity: 1, duration: 1.4, ease: "power2.out", stagger: 0.15, delay: 1.2 });
-    });
-  }
-
   /* ---- photographs: six prints on a wall, each decoding out of characters as it
      arrives. Click one and it opens on its own beside a few lines about the
      photographer, tuning in again; click anywhere or press Esc to put it back. ---- */
-  function setupPhotos(afloat = false) { // afloat: they lie in the water (js/water.js), so there is nothing to draw here
+  function setupPhotos(afloat = false) { // afloat: they are shown plainly; otherwise each arrives out of characters
     const prints = $$(".photos__print"), view = $(".photo-view");
     if (!prints.length || !view) return;
     const decoders = afloat ? [] : prints.map((p) => makeDecoder($("img", p)));
@@ -1497,354 +1477,6 @@
     view.addEventListener("click", shut); // anywhere, the photograph included
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   }
-
-  /* ---- mono no aware ----------------------------------------------------
-     A sakura bonsai written in characters: a shallow pot on the quiet line,
-     a twisting trunk in the dense end of the ramp, and flat cloud-pads of
-     blossom (花 and 桜 thinning to ・). It grows up out of the soil, then
-     opens, and is never quite still: the pads breathe, the blossoms shimmer,
-     and every few seconds a breeze crosses it from one side. A blossom about
-     to let go flushes red; its petal stays red only while it falls — the one
-     moment of colour is the moment of passing — then rests on the rim or the
-     line below, drifts when the wind passes, and fades. Move through the
-     branches to shake petals loose; click for a gust. The same tree grows on
-     every visit.
-     ------------------------------------------------------------------------ */
-  function createBlossom(canvas) {
-    const ctx = canvas.getContext("2d");
-    const BLOOM = ["・", "ヽ", "花", "桜"];
-    const S = { t: 0, reveal: 0, mx: -1e4, my: -1e4, energy: 0, lastMove: 0, gust: 0, dir: 1, visible: true, spawn: 0, G: 0, next: 3, auto: [], hist: [] };
-    let W = 0, H = 0, dpr = 1, cell = 12, cols = 0, rows = 0, ground = 0, ink = "#fff", accent = "#f00", bg = "#000";
-    let wood = [], bloom = [], pot = [], petals = [], pending = [], rim = { l: 0, r: 0, row: 0 }, colG = new Float32Array(0);
-    const css = (n) => getComputedStyle(root).getPropertyValue(n).trim();
-    const recolor = () => { ink = css("--ink"); accent = css("--accent"); bg = css("--bg"); };
-    const seeded = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-
-    function grow() {
-      const rnd = seeded(151);
-      const N = cols * rows;
-      const woodD = new Float32Array(N), woodG = new Float32Array(N).fill(9);
-      const bloomD = new Float32Array(N), bloomG = new Float32Array(N).fill(9), phase = new Float32Array(N);
-      const put = (c, r, arr, v, G, g) => {
-        if (r < 0 || c < 0 || r >= rows || c >= cols) return;
-        const i = r * cols + c;
-        if (v > arr[i]) arr[i] = v;
-        if (g < G[i]) G[i] = g;
-      };
-      // one tapered stroke; g is when it grows in (0 … ~1.4 of the reveal)
-      const stroke = (x1, y1, x2, y2, w1, w2, g1, g2) => {
-        const m = Math.max(w1, w2);
-        const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
-        for (let r = Math.floor(Math.min(y1, y2) - m); r <= Math.ceil(Math.max(y1, y2) + m); r++)
-          for (let c = Math.floor(Math.min(x1, x2) - m); c <= Math.ceil(Math.max(x1, x2) + m); c++) {
-            const t = clamp(0, 1, ((c - x1) * dx + (r - y1) * dy) / L2);
-            const d = Math.hypot(c - (x1 + dx * t), r - (y1 + dy * t));
-            const half = (w1 + (w2 - w1) * t) / 2 + 0.45;
-            if (d < half) put(c, r, woodD, clamp(0.3, 1, 1 - (d / half) * 0.6), woodG, g1 + (g2 - g1) * t);
-          }
-      };
-      // a cloud-pad: a few domed lobes with a flat underside, the way bonsai are pruned
-      const pad = (x, y, w, h, g) => {
-        const lobes = Math.max(3, Math.round(w / (h * 1.8))) + ((rnd() * 2) | 0), floor = y + h * 0.32, padPh = rnd() * 6.283;
-        for (let k = 0; k < lobes; k++) {
-          const u = k / (lobes - 1) - 0.5;
-          const lx = x + u * w * 0.62 + (rnd() - 0.5) * w * 0.08;
-          const ly = y - h * (0.18 - Math.abs(u) * 0.3) + (rnd() - 0.5) * h * 0.15;
-          const rx = w * (0.26 + rnd() * 0.06), ry = h * (0.5 + rnd() * 0.12);
-          for (let r = Math.floor(ly - ry - 1); r <= floor; r++)
-            for (let c = Math.floor(lx - rx - 1); c <= lx + rx + 1; c++) {
-              let v = (r - ly) / ry;
-              if (v > 0) v *= 1.6;
-              const val = 1 - Math.hypot((c - lx) / rx, v) + (rnd() - 0.5) * 0.4;
-              if (val <= 0) continue;
-              if (r >= 0 && c >= 0 && r < rows && c < cols && Math.min(1, val * 1.25) > bloomD[r * cols + c]) phase[r * cols + c] = padPh;
-              put(c, r, bloomD, Math.min(1, val * 1.25), bloomG, g + 0.04 + rnd() * 0.42);
-            }
-        }
-      };
-
-      // fill the screen: from just under the bar down to the line, and out to the sides —
-      // stopping short of 物の哀れ where it stands beside the tree
-      const portrait = H > W * 1.2;
-      const box = canvas.getBoundingClientRect(), jp = $(".about-hero__jp");
-      const L0 = 2, R0 = portrait || !jp ? cols - 2 : Math.floor((jp.getBoundingClientRect().left - box.left) / cell) - 2;
-      const avail = ground - Math.ceil((W < 800 ? 72 : 88) / cell); // rows between the bar and the line
-      const Sy = (avail - 1.6) / 1.22;
-      const Sx = Math.min((R0 - L0) / 1.48, Sy * 1.7); // horizontal reach: branch lengths, pad widths
-      const Sm = Math.min(Sx, Sy); // thickness
-      const Sp = Math.min(Sx * 1.35, Sy); // pad depth: a little deeper on a tall screen
-      const potH = Math.max(3, Math.round(Sm * 0.12)), halfW = Math.round(Math.min(Sx * 0.3, Sy * 0.42));
-      const crown = 0.2 * Sp;
-      const TH = avail - 1.6 - potH - crown * 1.02; // the trunk takes whatever height is left
-      const bx = (L0 + R0) / 2 + Sx * 0.24; // the canopy leans left, so centre it rather than the pot
-      const cx = Math.round(bx - Sx * 0.08); // the trunk sits a little off-centre in its pot
-
-      // the pot: a lipped rim, a body that tapers in, two small feet on the line
-      pot = [];
-      const rimRow = ground - 1 - potH;
-      rim = { l: (cx - halfW - 1) * cell, r: (cx + halfW + 2) * cell, row: rimRow };
-      for (let c = cx - halfW - 1; c <= cx + halfW + 1; c++) pot.push({ c, r: rimRow, k: 4, a: 0.8 });
-      for (let j = 1; j < potH; j++) {
-        const inset = Math.round((j / potH) * 1.6);
-        for (let c = cx - halfW + inset; c <= cx + halfW - inset; c++) {
-          const edge = c === cx - halfW + inset || c === cx + halfW - inset;
-          pot.push({ c, r: rimRow + j, k: edge ? 4 : 2, a: edge ? 0.7 : 0.42 });
-        }
-      }
-      for (const f of [cx - halfW + 3, cx + halfW - 5]) for (let c = f; c < f + 3; c++) pot.push({ c, r: ground - 1, k: 5, a: 0.7 });
-      // moss at the foot of the trunk
-      for (let c = Math.round(bx - Sm * 0.2); c <= bx + Sm * 0.18; c++) if (rnd() < 0.55) pot.push({ c, r: rimRow - 1, k: 0, a: 0.25 + rnd() * 0.2 });
-
-      // the trunk: an S-curve, thick and flared at the base, tapering to an apex above its roots;
-      // a tall screen gets a taller trunk with more bends
-      const soil = rimRow - 0.6;
-      const f = 1.8 * clamp(1, 1.6, TH / (0.9 * Sm));
-      const tx = (t) => bx + Sx * 0.2 * (-Math.sin(f * Math.PI * t) * (1 - 0.4 * t) + Math.sin(f * Math.PI) * 0.6 * t);
-      const ty = (t) => soil - TH * t;
-      const w0 = Math.max(2.2, Sm * 0.12, TH * 0.065);
-      const tw = (t) => w0 * (1 - 0.6 * t) * (1 + 0.8 * Math.exp(-t * 12));
-      const tg = (t) => 0.06 + t * 0.56;
-      const STEPS = 40;
-      for (let k = 0; k < STEPS; k++) {
-        const a = k / STEPS, b = (k + 1) / STEPS;
-        stroke(tx(a), ty(a), tx(b), ty(b), tw(a), tw(b), tg(a), tg(b));
-      }
-      // surface roots, reaching along the soil
-      stroke(bx, soil, bx - w0 * 1.5, soil + 0.2, w0 * 0.55, 0.6, 0.05, 0.12);
-      stroke(bx, soil, bx + w0 * 1.1, soil + 0.2, w0 * 0.45, 0.6, 0.05, 0.12);
-
-      // branches alternating left and right, shorter as they rise; each carries a pad.
-      // more tiers when the trunk is tall, so the height is filled with blossom, not bare wood
-      const n = clamp(4, 6, Math.round(TH / (Sm * 0.23)));
-      for (let i = 0; i < n; i++) {
-        const q = i / (n - 1);
-        const L = { t: 0.24 + q * 0.58, side: i % 2 ? 1 : -1, len: 0.62 - q * 0.36, rise: -0.1 + q * 0.3, pw: 0.62 - q * 0.3, ph: 0.2 - q * 0.06 };
-        const x0 = tx(L.t), y0 = ty(L.t), len = L.len * Sx, g0 = tg(L.t);
-        const bxAt = (s) => x0 + L.side * len * s;
-        const byAt = (s) => y0 - len * (L.rise * s - 0.08 * Math.sin(Math.PI * s) + 0.12 * s * s * s) * Math.min(1, Sm / Sx * 1.3);
-        const bw = (s) => Math.max(0.7, tw(L.t) * 0.42 * (1 - s * 0.75));
-        const bgAt = (s) => g0 + s * 0.26;
-        for (let k = 0; k < 12; k++) {
-          const a = k / 12, b = (k + 1) / 12;
-          stroke(bxAt(a), byAt(a), bxAt(b), byAt(b), bw(a), bw(b), bgAt(a), bgAt(b));
-        }
-        // a few twigs up into the pad
-        for (const s of [0.45, 0.72, 0.92]) {
-          const ang = Math.PI / 2 - L.side * (0.5 + rnd() * 0.5), tl = Sm * (0.07 + rnd() * 0.05);
-          stroke(bxAt(s), byAt(s), bxAt(s) + Math.cos(ang) * tl, byAt(s) - Math.sin(ang) * tl, 0.8, 0.5, bgAt(s), bgAt(s) + 0.08);
-        }
-        const ph = L.ph * Sp;
-        pad(bxAt(0.62), byAt(0.62) - ph * 0.28, L.pw * Sx, ph, bgAt(0.62));
-      }
-      // the crown
-      pad(tx(1), ty(1) - crown * 0.2, 0.4 * Sx, crown, tg(1));
-
-      wood = []; bloom = []; pending = [];
-      for (let i = 0; i < N; i++) {
-        const c = i % cols, r = (i / cols) | 0, h = clamp(0, 1, (soil - r) / TH);
-        const bd = bloomD[i], wd = woodD[i];
-        if (bd > 0.1 && bd > wd * 0.8) bloom.push({ c, r, d: bd, h, o: bloomG[i], ph: phase[i] + (rnd() - 0.5) * 0.6, blush: 0, lost: -99 });
-        else if (wd > 0.05 && r < rimRow) wood.push({ c, r, d: wd, h, g: woodG[i], k: clamp(3, 7, 3 + Math.floor(wd * 5 + (rnd() - 0.5) * 1.6)) });
-      }
-    }
-
-    function layout() {
-      const box = canvas.getBoundingClientRect();
-      W = box.width; H = box.height;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      cell = W < 800 ? 9 : 12;
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-      cols = Math.floor(W / cell);
-      rows = Math.floor(H / cell);
-      ground = Math.round(rows * (H > W * 1.2 ? 0.86 : 0.88)); // the line, just above the gloss
-      grow();
-    }
-
-    // wind. Gusts come on their own every few seconds (and from your pointer) and travel
-    // across the tree from the side they blow from, so the pads lean one after another.
-    // colG[c] is the wind at column c right now; S.G is the wind at its source.
-    const shape = (u) => (u <= 0 ? 0 : (u / 1.1) ** 2 * Math.exp(2 * (1 - u / 1.1))); // rises for ~1s, dies over ~3s
-    function sampleG(tq) {
-      const h = S.hist;
-      if (!h.length || tq <= h[0]) return h[1] || 0;
-      let lo = 0, hi = h.length / 2 - 1;
-      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (h[m * 2] <= tq) lo = m; else hi = m - 1; }
-      return h[lo * 2 + 1];
-    }
-    function wind() {
-      if (S.t > S.next && S.reveal > 1.2 && !reduced) {
-        S.auto.push({ t0: S.t, amp: 0.35 + Math.random() * 0.45 });
-        if (S.energy < 0.1) S.dir = Math.random() < 0.7 ? 1 : -1;
-        S.next = S.t + 5 + Math.random() * 7;
-      }
-      S.auto = S.auto.filter((a) => S.t - a.t0 < 9);
-      S.G = Math.min(1.2, S.gust + S.auto.reduce((sum, a) => sum + a.amp * shape(S.t - a.t0), 0));
-      S.hist.push(S.t, S.G);
-      while (S.hist.length > 4 && S.hist[0] < S.t - 2) S.hist.splice(0, 2);
-      if (colG.length !== cols) colG = new Float32Array(cols);
-      for (let c = 0; c < cols; c++) colG[c] = sampleG(S.t - (S.dir > 0 ? c / cols : 1 - c / cols) * 0.9);
-    }
-
-    // the trunk is stiff and only leans near the top; each pad breathes on its own phase and
-    // gives more to the wind
-    const woodX = (w) => (Math.sin(S.t * 0.8 + w.r * 0.15) * 0.7 + colG[w.c] * S.dir * 9) * w.h * w.h;
-    const bloomX = (b) => (Math.sin(S.t * 0.8 + b.r * 0.15) * 0.7 + Math.sin(S.t * 1.3 + b.ph) * 1.2
-      + colG[b.c] * S.dir * (9 + 3 * Math.sin(S.t * 7 + b.ph))) * (0.35 + 0.65 * b.h);
-    const bloomY = (b) => Math.sin(S.t * 1.1 + b.ph * 1.3) * 0.9 + colG[b.c] * 1.5;
-
-    // a blossom lets go of a petal, and stays a little dimmer for a while after
-    function release(b) {
-      petals.push({ x: b.c * cell + bloomX(b), y: b.r * cell + bloomY(b), vx: (Math.random() - 0.3) * 24, vy: 8 + Math.random() * 18,
-        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 3.5, g: Math.random() < 0.5 ? 0 : 1, seed: Math.random() * 10, landed: 0, life: 1 });
-      b.lost = S.t;
-      if (petals.length > 480) petals.splice(0, petals.length - 480);
-    }
-    // shaken loose: straight away
-    function let_go(n, near) {
-      const pool = near ? bloom.filter((b) => Math.hypot(b.c * cell - S.mx, b.r * cell - S.my) < 90) : bloom;
-      for (let k = 0; k < n && pool.length; k++) release(pool[(Math.random() * pool.length) | 0]);
-    }
-    // on its own: the blossom flushes red for a moment first, then lets go
-    function blush(n) {
-      for (let k = 0; k < n && bloom.length && pending.length < 60; k++) {
-        const b = bloom[(Math.random() * bloom.length) | 0];
-        if (b.blush || b.o > S.reveal) continue;
-        b.blush = S.t;
-        pending.push(b);
-      }
-    }
-
-    function update(dt) {
-      if (S.reveal < 1.25 || reduced) return;
-      if (performance.now() - S.lastMove > 1000) S.energy += (0 - S.energy) * Math.min(1, dt * 3);
-      S.gust *= Math.exp(-dt * 1.1);
-      S.spawn += dt * (1.2 + S.energy * 20 + S.G * 10) * Math.max(1, bloom.length / 1500);
-      const n = S.spawn | 0;
-      if (n) { S.spawn -= n; if (S.energy > 0.2) let_go(n, true); else blush(n); }
-      pending = pending.filter((b) => {
-        if (S.t - b.blush < 0.9) return true;
-        release(b);
-        b.blush = 0;
-        return false;
-      });
-      for (const p of petals) {
-        if (!p.landed) {
-          const wind = 14 + S.G * S.dir * 140 + Math.sin(S.t * 1.3 + p.seed) * 18;
-          p.vx += (wind - p.vx) * Math.min(1, dt * 1.4);
-          p.vy += (36 + Math.sin(S.t * 2 + p.seed) * 8 - p.vy) * Math.min(1, dt * 0.9);
-          p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-          // rest on the pot's rim if it's underneath, otherwise on the line
-          const onPot = p.x + cell / 2 > rim.l && p.x + cell / 2 < rim.r && p.y < rim.row * cell;
-          const floor = onPot ? (rim.row - 0.8) * cell + (p.seed % 1) * 3 : ground * cell - 2 + (p.seed % 1) * 8;
-          if (p.y >= floor) { p.landed = S.t; p.y = floor; }
-        } else {
-          // fallen petals slide a little when the wind passes over them — off the rim, they fall again
-          const g = colG[clamp(0, cols - 1, Math.floor((p.x + cell / 2) / cell))] || 0;
-          p.x += g * S.dir * 22 * dt;
-          p.rot += g * S.dir * 1.5 * dt;
-          if (p.y < (ground - 1) * cell && (p.x + cell / 2 < rim.l || p.x + cell / 2 > rim.r)) p.landed = 0;
-          else if (S.t - p.landed > 4) p.life -= dt * 0.35;
-        }
-      }
-      petals = petals.filter((p) => p.life > 0 && p.x < W + 30);
-    }
-
-    function draw() {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      if (!cols) return;
-      const cs = Math.ceil(cell * dpr), half = cs / 2;
-      const inkW = glyphs(cs, ink), inkB = glyphs(cs, ink, BLOOM), redB = glyphs(cs, accent, BLOOM);
-      // the quiet line the pot stands on — the same ー as the wave's silence
-      ctx.globalAlpha = 0.28;
-      for (let c = 0; c < cols; c++) ctx.drawImage(inkW[1], c * cs, ground * cs);
-      // the pot, first
-      const potIn = clamp(0, 1, S.reveal / 0.12);
-      for (const q of pot) {
-        ctx.globalAlpha = q.a * potIn;
-        ctx.drawImage(inkW[q.k], q.c * cell * dpr, q.r * cs);
-      }
-      // the trunk rises out of the soil, the branches reach out from it
-      for (const w of wood) {
-        if (w.g > S.reveal) continue;
-        ctx.globalAlpha = (0.35 + 0.65 * w.d) * clamp(0, 1, (S.reveal - w.g) * 12);
-        ctx.drawImage(inkW[w.k], (w.c * cell + woodX(w)) * dpr, w.r * cs);
-      }
-      // then the pads open
-      const R2 = 100 * 100;
-      for (const b of bloom) {
-        if (b.o > S.reveal) continue;
-        const x = b.c * cell + bloomX(b), y = b.r * cell + bloomY(b);
-        const near = S.energy > 0.05 ? Math.exp(-((x - S.mx) ** 2 + (y - S.my) ** 2) / R2) * S.energy : 0;
-        // a slow shimmer through the pads, and a flutter wherever the wind is passing
-        const lvl = b.d * 3.4 + near + Math.sin(S.t * 0.6 + b.ph * 3 + b.c * 0.21) * 0.45 + colG[b.c] * Math.sin(S.t * 10 + b.o * 60) * 1.1;
-        const idx = clamp(0, 3, Math.floor(lvl));
-        const k = b.blush ? clamp(0, 1, (S.t - b.blush) / 0.9) : 0; // flushing red, about to let go
-        const base = (0.18 + 0.55 * b.d) * (1 - 0.55 * Math.exp(-(S.t - b.lost) / 2.5)) * clamp(0, 1, (S.reveal - b.o) * 6);
-        const red = near > 0.35 || k > 0.25;
-        ctx.globalAlpha = near > 0.35 ? 0.85 : base + (0.9 - base) * k;
-        ctx.drawImage((red ? redB : inkB)[idx], x * dpr, y * dpr);
-      }
-      // petals: red while they fall, ink once they have landed, then gone
-      for (const p of petals) {
-        const falling = !p.landed;
-        ctx.globalAlpha = (falling ? 0.9 : 0.55) * p.life;
-        const c = Math.cos(p.rot), s = Math.sin(p.rot);
-        ctx.setTransform(c, s, -s, c, p.x * dpr + half, p.y * dpr + half);
-        ctx.drawImage((falling ? redB : inkB)[p.g], -half, -half);
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-    }
-
-    // interaction
-    const hero = canvas.parentElement;
-    let lx = 0, lt = 0;
-    hero.addEventListener("pointermove", (e) => {
-      const box = canvas.getBoundingClientRect();
-      const x = e.clientX - box.left, y = e.clientY - box.top;
-      const dt = Math.max(8, e.timeStamp - lt), speed = Math.abs(x - lx) / dt * 1000;
-      if (Math.abs(x - lx) > 2) S.dir = Math.sign(x - lx);
-      S.gust = Math.min(1, S.gust + speed / 9000);
-      lx = x; lt = e.timeStamp;
-      S.mx = x; S.my = y; S.energy = 1; S.lastMove = performance.now();
-    });
-    hero.addEventListener("pointerleave", () => (S.energy = 0));
-    hero.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("a, button") || reduced) return;
-      S.gust = 1;
-      let_go(30, false);
-    });
-    new IntersectionObserver((es) => (S.visible = es[0].isIntersecting)).observe(hero);
-
-    recolor();
-    layout();
-    window.addEventListener("resize", layout);
-    fontsReady.then(() => layout()); // redraw once the Japanese font has arrived
-
-    const controls = $(".controls");
-    gsap.ticker.add((time, dt) => {
-      if (controls) {
-        const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5));
-        controls.style.opacity = f;
-        controls.style.pointerEvents = f < 0.2 ? "none" : "";
-      }
-      if (!S.visible) return;
-      if (!reduced) S.t += dt / 1000;
-      wind();
-      update(Math.min(0.05, dt / 1000));
-      draw();
-    });
-
-    return {
-      recolor: () => { recolor(); },
-      grow: (duration) => (duration ? gsap.to(S, { reveal: 1.6, duration, ease: "sine.inOut" }) : (S.reveal = 1.6)),
-    };
-  }
-
 
   /* ========================================================================
      PROJECT PAGES — the name, written in characters, breaks apart into

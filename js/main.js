@@ -727,25 +727,11 @@
   /* ---- about: a cherry tree on a rock, and six photographs in the water, like prints being washed ---- */
   // the end of a project page: the room left between the menu and the next project's name, with the page scrolled all the way down
   const lastView = () => { const H = window.innerHeight, at = Math.max(1, root.scrollHeight - H), top = 64, foot = onPage($(".deal__end")).y - at; return { at, h: foot - top, y: at + (top + foot) / 2 }; };
-  /* ---- Cue and Apple Music: one real thing on the page (js/desk.js): the app's record, and a slab of glass that takes the colour of the song ---- */
+  /* ---- Apple Music: a slab of glass that takes the colour of the song (js/desk.js, js/slab.js) ---- */
   const size = (el) => parseFloat(getComputedStyle(el).fontSize);
   const THINGS = {
-    record: {
-      file: "./vinyl.js?v=2", pick: "vinyl", face: '"Source Serif 4"', family: '"Source Serif 4", "New York", Georgia, serif', lines: () => ["Cue"], spacing: -0.05, base: 0.76,
-      stages: ({ W, H, tall, mid, stop, sides, strip, name, done, last }) => {
-        const n = mid(name), ask = mid($(".thumb", sides[0])), two = mid(strip(sides[1])), films = mid(strip(sides[2])), end = mid(done), rim = ask.w * 0.026, s = tall ? W * 0.20 : Math.min(W * 0.10, H * 0.17);
-        const land = { x: ask.x + rim + (ask.w - rim * 2) * 0.5, y: ask.y + rim + (ask.h - rim * 2) * 0.2587, a: (ask.w - rim * 2) * 0.2255, stick: true }; // right on top of the record in the picture
-        return [
-          tall ? { at: 0, x: W * 0.58, y: n.cy + H * 0.235, a: W * 0.39, z: 0.05 } : { at: 0, x: n.cx + size(name) * 1.04, y: n.cy + H * 0.04, a: size(name) * 0.535, z: 0.05 },
-          { at: stop(sides[0]) - H * 0.10, ...land }, { at: stop(sides[0]) + H * 0.16, ...land },
-          { at: stop(strip(sides[1])), x: Math.min(two.x + two.w + (tall ? -s * 0.35 : s * 0.12), W - s - 14), y: two.y - s * (tall ? 0.35 : 0.12), a: s, z: 0.05 },
-          { at: stop(strip(sides[2])), x: films.cx, y: tall ? films.cy : films.y + films.h * 0.98, a: s * (tall ? 0.8 : 1), z: 0.05 },
-          { at: last.at, x: end.cx, y: last.y, a: Math.min(W * 0.40, last.h * 0.46), z: 0.05 },
-        ];
-      },
-    },
     slab: {
-      file: "./slab.js?v=1", pick: "slab", face: '"Inter"', family: '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif', lines: (tall) => (tall ? ["Apple", "Music"] : ["Apple Music"]), spacing: -0.055, base: 0.79,
+      file: "./slab.js?v=2", pick: "slab", face: '"Inter"', family: '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif', lines: (tall) => (tall ? ["Apple", "Music"] : ["Apple Music"]), spacing: -0.055, base: 0.79,
       stages: ({ W, H, tall, mid, stop, sides, name, done, last }) => {
         const n = mid(name), end = mid(done), a = tall ? W * 0.25 : Math.min(W * 0.135, H * 0.225);
         return [
@@ -759,8 +745,8 @@
   async function openDesk(kind) {
     const T = THINGS[kind], thumbs = $$(".deal .thumb"), sides = $$(".deal__side"), name = $(".deal__name"), done = $(".deal__done"), meter = $(".loader > [class]"), text = name.textContent;
     root.classList.add("has-stream");
-    const wait = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 2500))]), face = () => Promise.all([document.fonts.load(`600 100px ${T.face}`, text), kind === "record" && document.fonts.load(`500 40px ${T.face}`, "1")]).catch(() => {});
-    const [{ createDesk }, made] = await Promise.all([import("./desk.js?v=1"), import(T.file), wait(document.fonts.ready.then(face).then(face))]);
+    const wait = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 2500))]), face = () => Promise.all([document.fonts.load(`600 100px ${T.face}`, text)] ).catch(() => {});
+    const [{ createDesk }, made] = await Promise.all([import("./desk.js?v=2"), import(T.file), wait(document.fonts.ready.then(face).then(face))]);
     const rgb = (k) => THEMES[currentTheme][k].match(/\d+/g).slice(0, 3).map(Number), tall = () => window.innerWidth <= 700;
     const videos = thumbs.map((t) => $("video", t));
     const stream = await createDesk({
@@ -787,18 +773,61 @@
       if (kind === "slab" && best >= 0) stream.own.play(best);
     };
     window.addEventListener("scroll", tide, { passive: true }); window.addEventListener("resize", tide); tide();
-    const films = $$(".films__item").map((f) => ({ f, v: $("video", f), b: $(".films__sound", f) })); // click a film to hear it; one at a time
-    films.forEach((o) => o.f.addEventListener("click", () => { const on = o.v.muted; films.forEach((x) => { x.v.muted = !(x === o && on); x.b.setAttribute("aria-pressed", String(x === o && on)); }); start(o.v); }));
 
-    // the window's light follows the cursor a little; and the thing itself can be picked up, or the record scratched
+    // the window's light follows the cursor a little; and the glass can be picked up and thrown. With a finger: sideways takes hold of it, up and down still scrolls the page
     window.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "touch") return;
-      stream.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1); stream.drag(e.clientX, e.clientY);
+      stream.drag(e.clientX, e.clientY); if (e.pointerType === "touch") return;
+      stream.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
       root.classList.toggle("is-over-glass", !stream.held && !e.target.closest("a, button") && stream.over(e.clientX, e.clientY));
     });
     let took = false; window.addEventListener("click", (e) => { if (took) { took = false; e.stopPropagation(); e.preventDefault(); } }, true); // a hand on the thing is not a click on what lies under it
-    window.addEventListener("pointerdown", (e) => { took = false; if (e.pointerType === "touch" || e.button || e.target.closest("a, button") || !stream.over(e.clientX, e.clientY)) return; took = true; e.preventDefault(); stream.grab(e.clientX, e.clientY); root.classList.add("is-holding"); });
-    for (const k of ["pointerup", "pointercancel", "blur"]) window.addEventListener(k, () => { stream.drop(); root.classList.remove("is-holding"); });
+    window.addEventListener("pointerdown", (e) => { took = false; if (!e.isPrimary || e.button || e.target.closest("a, button") || !stream.over(e.clientX, e.clientY)) return; took = true; if (e.pointerType !== "touch") e.preventDefault(); stream.grab(e.clientX, e.clientY); root.classList.add("is-holding"); });
+    for (const k of ["pointerup", "pointercancel", "blur"]) window.addEventListener(k, () => { stream.drop(k === "pointerup"); root.classList.remove("is-holding"); });
+  }
+
+  /* ---- Cue: a journal, and the app's screens are its pages (js/journal.js) ---- */
+  async function openJournal() {
+    const name = $(".deal__name"), book = $(".journal"), foot = $(".deal__end"), meter = $(".loader > [class]"), text = name.textContent, face = '"Source Serif 4"', tall = () => window.innerWidth <= 700, rgb = (k) => THEMES[currentTheme][k].match(/\d+/g).slice(0, 3).map(Number);
+    root.classList.add("has-stream");
+    const fonts = () => Promise.all([500, 600].map((w) => document.fonts.load(`${w} 40px ${face}`, text + "1"))).catch(() => {});
+    const [{ createJournal }] = await Promise.all([import("./journal.js?v=7"), Promise.race([document.fonts.ready.then(fonts).then(fonts), new Promise((r) => setTimeout(r, 2500))])]);
+    const films = $$(".films__item", book).map((f, i) => ({ src: $("img", f).getAttribute("src"), video: $("video", f), button: $$(".films__sound", book)[i] }));
+    const start = (v) => { if (!v.src) { v.src = v.dataset.src; v.preload = "auto"; } return v.play().catch(() => {}); };
+    const hear = (i) => { const on = films[i].video.muted; films.forEach((f, k) => { f.video.muted = !(k === i && on); f.button.setAttribute("aria-pressed", String(k === i && on)); }); if (on) start(films[i].video); };
+    const stream = await createJournal({
+      canvas: $(".stream"), reduced, ticker: gsap.ticker, tall, films, onProgress: (p) => meter && meter.style.setProperty("--load", p),
+      colors: () => ({ bg: rgb("--bg"), ink: rgb("--ink"), night: currentTheme === "sumi" }),
+      title: { text, family: `${face}, "New York", Georgia, serif`, spacing: -0.05, base: 0.76, rect: () => ({ ...onPage(name), size: parseFloat(getComputedStyle(name).fontSize) }) },
+      screens: $$(".journal__page", book).map((p) => ({ src: $("img", p).getAttribute("src") })),
+      layout: ({ W, page, turns }) => { // where the book lies when the page is opened, while it is read, and once it is shut again; and how far apart its pages are
+        const H = window.innerHeight, open = H * 0.9, step = H * (tall() ? 0.45 : 0.6), shut = open + turns * step + H * 0.3, end = shut + H * 0.95;
+        book.style.height = Math.round(end + H - onPage(book).y - foot.offsetHeight) + "px"; const last = lastView();
+        return { open, step, shut, end: last.at,
+          hero: tall() ? { x: W * 0.52, y: H * 0.60, s: Math.min(H * 0.50, W * 1.05), r: 0.07, lean: 0.40, side: -0.09 } : { x: W * 0.768, y: H * 0.505, s: Math.min(H * 0.71, W * 0.47), r: 0.08, lean: 0.40, side: -0.10 },
+          mid: { x: W / 2, y: H * (tall() ? 0.505 : 0.525), s: tall() ? Math.min(H * 0.80, (W - 30) / page) : Math.min(H * 0.82, (W - 90) / (page * 2)), r: 0, lean: 0.10, side: 0 },
+          foot: { x: W / 2, y: last.y - last.at, s: Math.min(last.h * 0.84, W * 1.25), r: -0.06, lean: 0.36, side: 0.09 } }; },
+      onTurn: ({ now, still, p, spots }) => {
+        films.forEach((f, i) => { const s = spots.find((x) => x.film === i), near = Math.abs(p - s.at), v = f.video;
+          if (near < 2.6 && !v.src && !reduced) { v.src = v.dataset.src; v.preload = "auto"; }
+          if (near < 0.6 && !reduced) { if (v.paused) start(v); } else if (near >= 0.6) { if (!v.paused) v.pause(); if (!v.muted) { v.muted = true; f.button.setAttribute("aria-pressed", "false"); } }
+          f.button.classList.toggle("is-here", s.on); if (s.on) f.button.style.transform = `translate(${Math.round(s.corner[0] + 8)}px, ${Math.round(s.corner[1] + 2)}px)`; }); },
+    });
+    if (!stream) throw new Error("no WebGL2");
+    arrive(stream); films.forEach((f, i) => f.button.addEventListener("click", () => hear(i)));
+
+    // to a page: the book is already there, so the window jumps and the page turns; from outside it, the window travels
+    const go = (n) => { n = clamp(-1, stream.last + 1, n); const y = window.scrollY, to = stream.where(n), a = stream.where(0) - 4, b = stream.where(stream.last) + window.innerHeight * 0.25; stream.pin(n); scrollToTarget(to, y >= a && y <= b && to >= a && to <= b); };
+    for (const k of ["wheel", "touchmove"]) window.addEventListener(k, () => stream.held || stream.pin(null), { passive: true });
+    window.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && !e.metaKey && !e.altKey) { e.preventDefault(); go(Math.round(stream.book.p) + d); } });
+    window.addEventListener("pointermove", (e) => {
+      stream.drag(e.clientX, e.clientY); if (e.pointerType === "touch") return; const free = !stream.held && !e.target.closest("a, button");
+      stream.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      root.classList.toggle("is-over-glass", free && !!stream.over(e.clientX, e.clientY)); root.classList.toggle("is-over-film", free && stream.film(e.clientX, e.clientY) >= 0);
+    });
+    window.addEventListener("pointerdown", (e) => { if (!e.isPrimary || e.button || e.target.closest("a, button") || !stream.grab(e.clientX, e.clientY)) return; if (e.pointerType !== "touch") e.preventDefault(); root.classList.add("is-holding"); });
+    for (const k of ["pointerup", "pointercancel", "blur"]) window.addEventListener(k, (e) => {
+      const r = stream.drop(k === "pointerup"); root.classList.remove("is-holding"); if (!r || k !== "pointerup") return; if (!r.tap) return go(r.n);
+      const f = stream.film(e.clientX, e.clientY); if (f >= 0) return hear(f); if (r.n < 0) return go(0); if (r.n > stream.last) return go(stream.last); go(r.n + (r.side > (tall() ? 0.12 : 0) ? 1 : -1)); });
   }
 
   /* ---- About: the cherry tree in its tray, against the page (js/bonsai.js) ---- */
@@ -1827,7 +1856,7 @@
     const kind = $(".proj").dataset.object; // the project's own object; without WebGL2 the name and the screens stand on their own
     let able = false; try { able = !!document.createElement("canvas").getContext("webgl2"); } catch {}
     if (kind && !able) { setupModes(); return loaded(); }
-    if (kind) return (kind === "pebbles" ? openPebbles() : openDesk(kind)).catch((err) => { console.warn(kind + ": falling back —", err); root.classList.remove("has-stream"); setupModes(); }).then(loaded);
+    if (kind) return (kind === "pebbles" ? openPebbles() : kind === "journal" ? openJournal() : openDesk(kind)).catch((err) => { console.warn(kind + ": falling back —", err); root.classList.remove("has-stream"); setupModes(); }).then(loaded);
     openProject().then((ok) => { if (!ok) { openCharacters(); loaded(); } });
   }
   // no WebGL2: the name written in characters, breaking apart into a ring of phones

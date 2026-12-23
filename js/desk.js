@@ -1,11 +1,11 @@
 /* ==========================================================================
    The desk — a flat page with one real thing lying on it
 
-   Used by the Cue and Apple Music pages (New Deal's pebbles came first and have
-   their own, js/pebbles.js). The name and the screens are drawn flat, into a
+   Used by the Apple Music page (New Deal's pebbles came first and have their own,
+   js/pebbles.js, and so does Cue's journal, js/journal.js). The name and the screens are drawn flat, into a
    picture. The thing itself is then worked out for each point of the window: what
    it hides, what is seen through it, the shadow it throws. What it is comes from
-   its own file (vinyl.js, slab.js); this one only knows how to lay a page out,
+   its own file (slab.js); this one only knows how to lay a page out,
    move something down it, and light it from one tall window up to the left.
 
    Lengths are in pixels: x right, y down, z towards you. Nothing is drawn unless
@@ -83,8 +83,8 @@ export async function createDesk({ canvas, reduced, ticker, colors, title, items
     p.up = p.upTo = p.on = p.onTo = 0; onProgress(0.25 + (++have / items.length) * 0.65); }));
 
   const S = { veil: 1 }, sheet = { tex: texture(false), fb: gl.createFramebuffer() }, word = { tex: texture(true), box: null };
-  let W = 0, H = 0, dpr = 1, keys = [], ink = [1, 1, 1], bg = [0, 0, 0], night = 1, dirty = true, held = null;
-  const obj = { set: false, x: 0, y: 0, a: 1, r: 0, z: 0, tilt: 0, way: 0, vx: 0, vy: 0, dx: 0, dy: 0, lx: 0, ly: 0 }, lamp = { x: 0, y: 0, tx: 0, ty: 0 };
+  let W = 0, H = 0, dpr = 1, keys = [], ink = [1, 1, 1], bg = [0, 0, 0], night = 1, dirty = true, held = null, free = null;
+  const obj = { set: false, hit: 0, hx: 0, hy: 0, x: 0, y: 0, a: 1, r: 0, z: 0, tilt: 0, way: 0, vx: 0, vy: 0, dx: 0, dy: 0, lx: 0, ly: 0 }, lamp = { x: 0, y: 0, tx: 0, ty: 0 };
   const kit = { gl, texture, upload, S, obj, items, get night() { return night; }, get W() { return W; }, get H() { return H; }, get dpr() { return dpr; }, reduced };
   const own = thing.start(kit); // its own textures and habits
 
@@ -115,11 +115,12 @@ export async function createDesk({ canvas, reduced, ticker, colors, title, items
     const y = window.scrollY, h = Math.min(dt, 0.034), g = goal(y), e = obj, was = [e.x, e.y, e.a, e.r * 200, e.z * 200, e.tilt * 200]; let moving = false;
     if (!e.set || reduced) Object.assign(e, g, { set: true, dx: 0, dy: 0, gx: g.x, gy: g.y });
     // a touch behind the page, as something heavy would be; and back to its place when it is let go
-    if (held && own.drag !== "spin") { const nx = held.x - g.x, ny = held.y + y - g.y; e.vx = mix(e.vx, (nx - e.dx) / h, 0.3); e.vy = mix(e.vy, (ny - e.dy) / h, 0.3); e.dx += (nx - e.dx) * (1 - Math.exp(-h * 18)); e.dy += (ny - e.dy) * (1 - Math.exp(-h * 18)); }
+    if (own.toss && (held || free)) { if (fly(e, g, h, y)) moving = true; }
+    else if (held && own.drag !== "spin") { const nx = held.x - g.x, ny = held.y + y - g.y; e.vx = mix(e.vx, (nx - e.dx) / h, 0.3); e.vy = mix(e.vy, (ny - e.dy) / h, 0.3); e.dx += (nx - e.dx) * (1 - Math.exp(-h * 18)); e.dy += (ny - e.dy) * (1 - Math.exp(-h * 18)); }
     else { e.vx += (-e.dx * 26 - e.vx * 8.4) * h; e.vy += (-e.dy * 26 - e.vy * 8.4) * h; e.dx += e.vx * h; e.dy += e.vy * h; }
     const f = reduced ? 1 : 1 - Math.exp(-h * 9), stick = g.near !== undefined && keys[Math.round(g.t)]?.stick ? 1 - Math.exp(-h * 14) : f;
     e.gx = mix(e.gx, g.x, stick); e.gy = mix(e.gy, g.y, stick); e.x = e.gx + e.dx; e.y = e.gy + e.dy; e.a = mix(e.a, g.a, stick);
-    e.r = mix(e.r, g.r + clamp(-0.5, 0.5, e.vx * 0.00035), f); e.z = mix(e.z, held && own.drag !== "spin" ? 0.3 : g.z, f); e.tilt = mix(e.tilt, g.tilt, f); e.way = g.way; e.near = g.near; e.t = g.t;
+    if (!(own.toss && (held || free))) e.r = mix(e.r, g.r + clamp(-0.5, 0.5, e.vx * 0.00035), f); e.z = mix(e.z, held && own.drag !== "spin" ? 0.3 : free ? 0.17 : g.z, f); e.tilt = mix(e.tilt, g.tilt, f); e.way = g.way; e.near = g.near; e.t = g.t;
     if ([e.x, e.y, e.a, e.r * 200, e.z * 200, e.tilt * 200].some((v, n) => Math.abs(v - was[n]) > 0.02)) moving = true;
     if (!reduced) { const k = 1 - Math.exp(-h * 3); lamp.x += (lamp.tx - lamp.x) * k; lamp.y += (lamp.ty - lamp.y) * k; if (Math.abs(lamp.tx - lamp.x) + Math.abs(lamp.ty - lamp.y) > 0.002) moving = true; }
     for (const p of items) {
@@ -130,6 +131,33 @@ export async function createDesk({ canvas, reduced, ticker, colors, title, items
     }
     if (own.step && own.step(h, { lamp, held, scroll: y })) moving = true;
     return moving;
+  }
+  /* Thrown. While it is loose it belongs to the window, not to the page: it slides as glass would on ice, and the
+     four edges of the window are walls. Each one is met by whichever corner gets there first, so a knock off the
+     centre sets it turning, and a turning one kicks off sideways. Scrolling on calls it back to its place. */
+  function fly(e, g, h, y) {
+    const b = free || (free = { x: e.x, y: e.y - y, vx: 0, vy: 0, w: 0, at: y, hit: 0 }), a = e.a, R = a * 0.42, I = 0.667 * a * a; 
+    if (held) { // it hangs from where the hand has it, and swings
+      const k = 1 - Math.exp(-h * 26), c = Math.cos(e.r - held.r), s = Math.sin(e.r - held.r), hx = c * held.gx - s * held.gy, hy = s * held.gx + c * held.gy, dx = (held.px - hx - b.x) * k, dy = (held.py - hy - b.y) * k, vx = dx / h, vy = dy / h;
+      b.w += clamp(-60, 60, ((hx * (vy - b.vy) - hy * (vx - b.vx)) / I) * 0.55); b.w *= Math.exp(-h * 5); b.w = clamp(-9, 9, b.w); b.vx = vx; b.vy = vy; b.x += dx; b.y += dy; e.r += b.w * h; b.at = y;
+    } else { const n = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * h) / 14)), d = h / n; for (let i = 0; i < n; i++) { b.x += b.vx * d; b.y += b.vy * d; e.r += b.w * d; walls(b, e, a, R, I); }
+      const drag = Math.exp(-h * 0.26); b.vx *= drag; b.vy *= drag; b.w *= Math.exp(-h * 0.3); const v = Math.hypot(b.vx, b.vy); if (v > 0) { const slow = Math.max(0, v - h * 14) / v; b.vx *= slow; b.vy *= slow; } if (v < 8) b.w *= Math.exp(-h * 3); }
+    if (held) { const q = reach(e.r, a, R); b.x = clamp(q, Math.max(q, W - q), b.x); b.y = clamp(q, Math.max(q, H - q), b.y); }
+    b.hit *= Math.exp(-h * 5); e.hit = b.hit; e.dx = b.x - e.gx; e.dy = b.y + y - e.gy; e.vx = b.vx; e.vy = b.vy;
+    if (held) return true;
+    if (Math.abs(y - b.at) > H * 0.16) { e.r = g.r + Math.atan2(Math.sin(e.r - g.r), Math.cos(e.r - g.r)); e.hit = e.vx = e.vy = 0; free = null; return true; }
+    return Math.hypot(b.vx, b.vy) > 1 || Math.abs(b.w) > 0.02 || b.hit > 0.01; // at rest it stays where it is
+  }
+  const reach = (r, a, R) => (a - R) * (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r))) + R; // how far a turned square with round corners sticks out
+  function walls(b, e, a, R, I) {
+    const q = reach(e.r, a, R), c = Math.cos(e.r), s = Math.sin(e.r), m = a - R;
+    for (const [nx, ny, deep] of [[1, 0, q - b.x], [-1, 0, b.x + q - W], [0, 1, q - b.y], [0, -1, b.y + q - H]]) {
+      if (deep <= 0) continue; b.x += nx * deep; b.y += ny * deep;
+      let px = 0, py = 0, sum = 0; for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = (c * i - s * j) * m, z = (s * i + c * j) * m, k = Math.exp(((-(x * nx + z * ny)) / a) * 24 - 30); px += x * k; py += z * k; sum += k; } // the corner that touches, or both when a side lands flat
+      px = px / sum - nx * R; py = py / sum - ny * R; const vx = b.vx - b.w * py, vy = b.vy + b.w * px, vn = vx * nx + vy * ny; if (vn >= 0) continue;
+      const rn = px * ny - py * nx, j = (-(1 + 0.87) * vn) / (1 + (rn * rn) / I); b.vx += j * nx; b.vy += j * ny; b.w += (rn * j) / I;
+      const tx = -ny, ty = nx, vt = vx * tx + vy * ty, rt = px * ty - py * tx, f = clamp(-0.22 * j, 0.22 * j, -vt / (1 + (rt * rt) / I)); b.vx += f * tx; b.vy += f * ty; b.w += (rt * f) / I; b.w = clamp(-14, 14, b.w);
+      b.hit = Math.max(b.hit, Math.min(1, -vn / 1400)); b.nx = nx; b.ny = ny; e.hx = -nx; e.hy = -ny; }
   }
   function draw() {
     const y = window.scrollY, w = canvas.width, h = canvas.height;
@@ -162,9 +190,13 @@ export async function createDesk({ canvas, reduced, ticker, colors, title, items
     S, recolor, resize, over, obj, own, items,
     lift: (i, on) => { items[i].upTo = +on; },
     look: (x, y) => { lamp.tx = x; lamp.ty = y; },
-    grab: (x, y) => { held = { x: obj.x, y: obj.y - window.scrollY, ox: obj.x - x, oy: obj.y - window.scrollY - y, px: x, py: y }; if (own.grab) own.grab(x - obj.x, y + window.scrollY - obj.y); },
-    drag: (x, y) => { if (!held) return; held.x = x + held.ox; held.y = y + held.oy; held.px = x; held.py = y; if (own.move) own.move(x - obj.x, y + window.scrollY - obj.y); },
-    drop: () => { if (held && own.drop) own.drop(); held = null; }, get held() { return !!held; },
+    grab: (x, y) => { free = null; held = { gx: x - obj.x, gy: y + window.scrollY - obj.y, r: obj.r, t: [], x: obj.x, y: obj.y - window.scrollY, ox: obj.x - x, oy: obj.y - window.scrollY - y, px: x, py: y }; if (own.grab) own.grab(x - obj.x, y + window.scrollY - obj.y); },
+    drag: (x, y) => { if (!held) return; held.x = x + held.ox; held.y = y + held.oy; held.px = x; held.py = y; held.t.push([performance.now(), x, y]); if (held.t.length > 12) held.t.shift(); if (own.move) own.move(x - obj.x, y + window.scrollY - obj.y); },
+    drop: (thrown = true) => { // it leaves with the speed the hand had over its last moments
+      if (held && own.drop) own.drop();
+      if (held && own.toss && free) { const now = performance.now(), t = held.t.filter((p) => now - p[0] < 110), A = t[0], B = t[t.length - 1], d = t.length > 1 ? Math.max(12, B[0] - A[0]) / 1000 : 1, v = thrown && t.length > 1 ? [(B[1] - A[1]) / d, (B[2] - A[2]) / d] : [0, 0], k = Math.min(1, 5200 / (Math.hypot(...v) || 1)); free.vx = v[0] * k; free.vy = v[1] * k; free.at = window.scrollY; if (!thrown) free = null; }
+      held = null; },
+    get free() { return free; }, get held() { return !!held; },
     stats: () => ({ frames, dpr, size: [canvas.width, canvas.height] }), draw: () => { draw(); gl.finish(); },
   };
 }

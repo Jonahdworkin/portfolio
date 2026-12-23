@@ -5,10 +5,13 @@
    thick square of clear glass, about the shape of an album cover, lying on the page.
    Whatever the phone beside it is playing fills it, moving as the film moves, and
    the light that comes through lands on the page in the same colours.
+
+   It can be picked up and thrown: it bounces off the edges of the window, and lights
+   up on the side that was hit (the flying is in desk.js).
    ========================================================================== */
 export const slab = {
   glsl: `
-uniform sampler2D uArt, uArtB; uniform float uBlend, uFull;
+uniform sampler2D uArt, uArtB; uniform float uBlend, uFull; uniform vec3 uHit;
 const float EDGE = .20, DEEP = .30, IOR = 1.5;
 float sq(vec2 p, float r){ vec2 q = abs(p) - 1. + r; vec2 m = max(q, 0.); return pow(pow(m.x, 2.6) + pow(m.y, 2.6), 1./2.6) + min(max(q.x, q.y), 0.) - r; }
 vec2 slope(vec2 p){ vec2 e = vec2(.004, 0.); return normalize(vec2(sq(p + e.xy, .42) - sq(p - e.xy, .42), sq(p + e.yx, .42) - sq(p - e.yx, .42)) + 1e-6); }
@@ -44,6 +47,7 @@ vec4 look(vec2 q, vec3 under){
   glass += mix(vec3(.75, .86, .84), vec3(.10, .125, .13), uNight)*k*k*k*.32; // clear glass is a little green where you look along it
   // light caught inside the far edge
   float back_ = clamp(-dot(out_, normalize(local(uLamp.xy*a))), 0., 1.); glass += mix(vec3(1.), tint*1.6 + .15, full*.75)*pow(back_, 3.)*smoothstep(.85, .25, t)*smoothstep(.0, .16, t)*mix(.42, .55, uNight);
+  glass += (tint*1.3 + .18)*uHit.z*smoothstep(-.35, 1.05, dot(world(p), uHit.xy))*(.25 + .9*k*k); // struck: the light runs in from that side
   vec3 refl = room(reflect(V, n)); float line = smoothstep(2.4, .4, abs(d*a*uDpr + 1.6))*(.35 + .65*max(dot(out_, normalize(local(uLamp.xy*a))), 0.));
   return vec4(mix(glass, refl, fr) + line*mix(.30, .34, uNight)*mix(vec3(1.), tint + .4, .4), cov); }
 `,
@@ -51,7 +55,7 @@ vec4 look(vec2 q, vec3 under){
     let time = 0, a = 0, b = 0, blend = 1, full = 0, want = 0, to = 0;
     const pic = (i) => { const p = items[i]; return p.film && p.on > 0.5 ? p.film : p.tex; };
     return {
-      lean: 0.35,
+      lean: 0.35, toss: true,
       over: (x, y, o) => { const c = Math.cos(o.r), s = Math.sin(o.r); return Math.max(Math.abs(c * x + s * y), Math.abs(-s * x + c * y)) < o.a; },
       play: (i, amount = 1) => { to = amount; if (i === want) return; want = i; }, // what is on
       step(dt, { lamp }) {
@@ -59,7 +63,7 @@ vec4 look(vec2 q, vec3 under){
         blend = reduced ? 1 : Math.min(1, blend + dt * 1.5); full = reduced ? to : full + (to - full) * (1 - Math.exp(-dt * 3)); if (Math.abs(to - full) < 0.003) full = to;
         obj.lx = reduced ? 0 : lamp.x * 0.10; obj.ly = reduced ? 0 : -lamp.y * 0.10; const on = items.some((p) => p.video && !p.video.paused); if (on) time += dt; return on || blend !== was[0] || full !== was[1];
       },
-      bind(U) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pic(a)); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pic(b)); gl.uniform1i(U.uArt, 1); gl.uniform1i(U.uArtB, 2); const k = blend * blend * (3 - 2 * blend); gl.uniform1f(U.uBlend, k); gl.uniform1f(U.uFull, full); gl.uniform1f(U.uTime, time); gl.activeTexture(gl.TEXTURE0); },
+      bind(U) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pic(a)); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pic(b)); gl.uniform1i(U.uArt, 1); gl.uniform1i(U.uArtB, 2); const k = blend * blend * (3 - 2 * blend); gl.uniform1f(U.uBlend, k); gl.uniform1f(U.uFull, full); gl.uniform1f(U.uTime, time); gl.uniform3f(U.uHit, obj.hx, obj.hy, obj.hit); gl.activeTexture(gl.TEXTURE0); },
     };
   },
 };

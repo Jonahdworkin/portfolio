@@ -24,7 +24,7 @@ import * as THREE from "../assets/vendor/three.module.min.js";
 import { PILE, RELIEF, COPY, BED_PARS, BED_VERTEX, BED_KIND, BED_LIGHT, makeBed } from "./bed.js?v=8";
 import { koiBody, koiFins, SWIM, SKIN_PARS, SKIN, KINDS } from "./koi.js?v=11";
 import { quarry, tools, ROCK, ROCK_PARS, ROCK_LIGHT } from "./stones.js?v=5";
-import { DECK_PARS, DECK_VERTEX, DECK_KIND, DECK_METAL, DECK_LIGHT, DECK_SHINE, makePlayer } from "./player.js?v=3";
+import { DECK_PARS, DECK_VERTEX, DECK_KIND, DECK_METAL, DECK_LIGHT, DECK_SHINE, makePlayer } from "./player.js?v=5";
 import { PANE, TANK, THROUGH, glazier } from "./glass.js?v=2";
 
 const { Vector2: V2, Vector3: V3, Vector4: V4, Matrix4: M4 } = THREE;
@@ -1090,11 +1090,12 @@ export function createStream(env) {
     const isStill = (o) => !!o.userData.still;
     function fill(kit, n) { // one of the four pictures, or a band of it
       const bands = kit.bands, k = n >> 0, which = Math.floor(k / bands), band = k % bands, deep = which > 1, rt = deep ? kit.well : kit.under, to = kit.keep[which], c = deep ? deepCam : cam, y0 = Math.floor((rt.height * band) / bands), y1 = Math.floor((rt.height * (band + 1)) / bands);
-      if (deep) lookFrom();
+      if (deep) { lookFrom(); if (rt === well) X.uWellOn.value = 0; } // drawn over the picture that is on show: it has to be made again before this frame is seen
       U.uBake.value = (which % 2) + 1; U.uClip.value = deep ? -1 : 0;
       rt.scissorTest = to.scissorTest = true; rt.scissor.set(0, y0, rt.width, y1 - y0); to.scissor.set(0, y0, rt.width, y1 - y0);
+      const due = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; // not now: with the koi and the player hidden, their shadows would go too
       only(isStill, () => { heroes.forEach((m) => { m.visible = true; }); cull(c); renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, c); });
-      U.uBake.value = U.uClip.value = 0;
+      renderer.shadowMap.needsUpdate = due; U.uBake.value = U.uClip.value = 0;
       lay.uniforms.uFrom.value = rt.texture; lay.uniforms.uDeep.value = rt.depthTexture; pass(lay, to);
       rt.scissorTest = to.scissorTest = false;
       return n + 1 >= bands * 4;

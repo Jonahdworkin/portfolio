@@ -497,7 +497,7 @@
     let ok = false;
     try { ok = !!canvas && !!document.createElement("canvas").getContext("webgl2"); } catch {}
     if (!ok) return Promise.resolve(null);
-    return import("./water.js?v=72").then(async ({ createStream }) => {
+    return import("./water.js?v=74").then(async ({ createStream }) => {
       loading(0.12);
       const stream = createStream({
         canvas, reduced, fonts: listed("carved"), ticker: gsap.ticker,

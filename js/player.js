@@ -12,7 +12,7 @@
    Lengths are the machine's own: it is 2 wide, and a record is 1.31 across.
    ========================================================================== */
 import * as THREE from "../assets/vendor/three.module.min.js";
-import { RECORDS } from "./records.js?v=1";
+import { RECORDS } from "./records.js?v=2";
 
 const { Vector3: V3, Matrix4: M4, Quaternion: Q4 } = THREE;
 const clamp = (a, b, v) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -89,7 +89,7 @@ function kit() { // parts are added one at a time and come out as one mesh
   return { add, done };
 }
 const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new M4().compose(new V3(x, y, z), new Q4().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1));
-const turned = (pts, n) => { // a profile spun on a lathe, keeping its corners crisp
+const turned = (pts, n) => { // a profile spun on a lathe, keeping its corners crisp. From the bottom, round the outside, to the top: the other way and it comes out inside out
   const g = new THREE.LatheGeometry(pts.flatMap((p, i) => (i && i < pts.length - 1 ? [p, p] : [p])).map(([x, y]) => new THREE.Vector2(x, y)), n);
   return g;
 };
@@ -160,7 +160,7 @@ function speaker(sound) {
     return buf;
   };
   const fetchSong = (r) => { // only when it is asked for. Apple's own preview, from Apple
-    if (!got.has(r)) got.set(r, again(`https://itunes.apple.com/lookup?id=${r.track}&country=us`, "json").then((a) => again(a.results[0].previewUrl, "arrayBuffer")).then((a) => open().decodeAudioData(a)).then(round).catch((e) => { console.warn("record:", e); got.delete(r); return null; }));
+    if (!got.has(r)) got.set(r, again(`https://itunes.apple.com/lookup?id=${r.track}&country=${r.store || "us"}`, "json").then((a) => again(a.results[0].previewUrl, "arrayBuffer")).then((a) => open().decodeAudioData(a)).then(round).catch((e) => { console.warn("record:", e); got.delete(r); return null; }));
     return got.get(r);
   };
   const glide = (p, v, k) => { const c = ctx(); if (c && p) p.setTargetAtTime(v, c.currentTime, k); };
@@ -197,7 +197,7 @@ export function makePlayer({ scene, overlay, G, FLOOR, matter, box, small, reduc
   // the records and their sleeves, and the shadow each one lays on the page
   const shadeG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), SHADE = ["varying vec2 vP; void main(){ vec4 w = modelMatrix*vec4(position, 1.); vP = position.xz*2.*1.5; gl_Position = projectionMatrix*viewMatrix*w; }",
     `uniform sampler2D uDepth; uniform vec2 uRes; uniform float uVeil, uNight, uSoft, uDark; varying vec2 vP; void main(){ if (texture2D(uDepth, gl_FragCoord.xy/uRes).r < gl_FragCoord.z) discard; vec2 q = abs(vP) - 1. + uSoft; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.); gl_FragColor = vec4(0., 0., 0., uDark*mix(.42, .72, uNight)*smoothstep(uSoft*2., -uSoft, d)*(1. - uVeil)); }`];
-  const discG = turned([[0.0055, 0.006], [LP - 0.004, 0.006], [LP, 0.003], [LP, -0.003], [LP - 0.004, -0.006], [0.0055, -0.006]], small ? 72 : 128), sleeveG = box(SLEEVE, SLEEVE, 0.034, 0.012, 0.005), loader = new THREE.TextureLoader(); loader.setCrossOrigin("anonymous");
+  const discG = turned([[0.0055, -0.006], [LP - 0.004, -0.006], [LP, -0.003], [LP, 0.003], [LP - 0.004, 0.006], [0.0055, 0.006]], small ? 72 : 128), sleeveG = box(SLEEVE, SLEEVE, 0.034, 0.012, 0.005), loader = new THREE.TextureLoader(); loader.setCrossOrigin("anonymous");
   const records = RECORDS.map((r, i) => {
     const c = new THREE.Color(r.tint), px = new Uint8Array([...c.clone().convertLinearToSRGB().toArray().map((v) => Math.round(v * 255)), 255]), blank = new THREE.DataTexture(px, 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
     const u = { uArt: { value: blank }, uTint: { value: new V3(c.r, c.g, c.b) }, uWet: { value: 0 } };
@@ -252,7 +252,7 @@ export function makePlayer({ scene, overlay, G, FLOOR, matter, box, small, reduc
     const hum = !D.goal && D.playing && D.down; root.classList.toggle("is-humming", hum);
     if (!D.goal) { note.append(lineOf("span", "Pull the red thread")); if (hum) { const b = Object.assign(lineOf("button", "Stop the song", "deck__back"), { type: "button" }); b.addEventListener("click", hush); note.append(b); } return; }
     if (!r) note.append(lineOf("span", "Choose a record"));
-    else { const a = Object.assign(lineOf("a", `${r.artist} — ${r.song}`), { href: `https://music.apple.com/us/album/${r.album}?i=${r.track}`, target: "_blank", rel: "noopener" }); a.setAttribute("aria-label", `${r.song} by ${r.artist}, on Apple Music`); note.append(a); }
+    else { const a = Object.assign(lineOf("a", `${r.artist} — ${r.song}`), { href: `https://music.apple.com/${r.store || "us"}/album/${r.album}?i=${r.track}`, target: "_blank", rel: "noopener" }); a.setAttribute("aria-label", `${r.song} by ${r.artist}, on Apple Music`); note.append(a); }
     const b = Object.assign(lineOf("button", "Put it back", "deck__back"), { type: "button" }); b.addEventListener("click", () => fish(false)); note.append(b);
   }
   const hush = () => { D.playing = false; say(); };

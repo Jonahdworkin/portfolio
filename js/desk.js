@@ -48,8 +48,8 @@ vec3 page(vec2 q){ return linear(texture(uPage, vec2(q.x/uSize.x, 1. - q.y/uSize
 // a tall window up to the left, a low strip of light opposite, a room that is otherwise dim
 vec3 room(vec3 d){
   float up = clamp(d.z, 0., 1.); vec3 c = mix(mix(vec3(.62, .61, .58), vec3(.95, .95, .93), up), mix(vec3(.012), vec3(.05, .052, .06), up), uNight);
-  vec3 l = uLamp, x = normalize(cross(l, vec3(0., 0., 1.))), y = cross(x, l); float f = dot(d, l);
-  if (f > 0.) { vec2 p = vec2(dot(d, x), dot(d, y))/f; float pane = box(p, vec2(.34, .46), .035)*(1. - .85*box(p, vec2(.012, .5), .012)); c += pane*mix(vec3(15.), vec3(11., 11.4, 12.), uNight) + exp(-dot(p, p)*2.2)*mix(.5, .22, uNight); }
+  vec3 l = uLamp, x = normalize(cross(l, vec3(0., 0., 1.))), y = cross(x, l); float f = dot(d, l); vec2 p = vec2(dot(d, x), dot(d, y))/max(f, .02), w = min(fwidth(p), vec2(4.)); // where the bar of the window would be thinner than a pixel, it fades instead of breaking up
+  if (f > 0.) { float pane = box(p, vec2(.34, .46), .035)*(1. - .85*box(p, vec2(.012, .5), .012 + w.x)*min(1., .02/max(w.x, 1e-4))); c += pane*mix(vec3(15.), vec3(11., 11.4, 12.), uNight) + exp(-dot(p, p)*2.2)*mix(.5, .22, uNight); }
   c += smoothstep(.88, .99, dot(d, normalize(vec3(.72, .60, .34))))*mix(.55, .5, uNight);
   return c; }
 `;

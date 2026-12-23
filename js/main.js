@@ -731,7 +731,7 @@
   const size = (el) => parseFloat(getComputedStyle(el).fontSize);
   const THINGS = {
     slab: {
-      file: "./slab.js?v=2", pick: "slab", face: '"Inter"', family: '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif', lines: (tall) => (tall ? ["Apple", "Music"] : ["Apple Music"]), spacing: -0.055, base: 0.79,
+      file: "./slab.js?v=3", pick: "slab", face: '"Inter"', family: '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif', lines: (tall) => (tall ? ["Apple", "Music"] : ["Apple Music"]), spacing: -0.055, base: 0.79,
       stages: ({ W, H, tall, mid, stop, sides, name, done, last }) => {
         const n = mid(name), end = mid(done), a = tall ? W * 0.25 : Math.min(W * 0.135, H * 0.225);
         return [
@@ -746,7 +746,7 @@
     const T = THINGS[kind], thumbs = $$(".deal .thumb"), sides = $$(".deal__side"), name = $(".deal__name"), done = $(".deal__done"), meter = $(".loader > [class]"), text = name.textContent;
     root.classList.add("has-stream");
     const wait = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 2500))]), face = () => Promise.all([document.fonts.load(`600 100px ${T.face}`, text)] ).catch(() => {});
-    const [{ createDesk }, made] = await Promise.all([import("./desk.js?v=2"), import(T.file), wait(document.fonts.ready.then(face).then(face))]);
+    const [{ createDesk }, made] = await Promise.all([import("./desk.js?v=3"), import(T.file), wait(document.fonts.ready.then(face).then(face))]);
     const rgb = (k) => THEMES[currentTheme][k].match(/\d+/g).slice(0, 3).map(Number), tall = () => window.innerWidth <= 700;
     const videos = thumbs.map((t) => $("video", t));
     const stream = await createDesk({

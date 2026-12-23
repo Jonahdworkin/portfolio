@@ -48,7 +48,8 @@ vec4 look(vec2 q, vec3 under){
   // light caught inside the far edge
   float back_ = clamp(-dot(out_, normalize(local(uLamp.xy*a))), 0., 1.); glass += mix(vec3(1.), tint*1.6 + .15, full*.75)*pow(back_, 3.)*smoothstep(.85, .25, t)*smoothstep(.0, .16, t)*mix(.42, .55, uNight);
   glass += (tint*1.3 + .18)*uHit.z*smoothstep(-.35, 1.05, dot(world(p), uHit.xy))*(.25 + .9*k*k); // struck: the light runs in from that side
-  vec3 refl = room(reflect(V, n)); float line = smoothstep(2.4, .4, abs(d*a*uDpr + 1.6))*(.35 + .65*max(dot(out_, normalize(local(uLamp.xy*a))), 0.));
+  // the window is caught by the rounded edge only: a face this flat would mirror all of it at once, and go white
+  vec3 refl = min(room(reflect(V, n)), vec3(mix(1.1, 16., smoothstep(.22, .62, k)))); float line = smoothstep(2.4, .4, abs(d*a*uDpr + 1.6))*(.35 + .65*max(dot(out_, normalize(local(uLamp.xy*a))), 0.));
   return vec4(mix(glass, refl, fr) + line*mix(.30, .34, uNight)*mix(vec3(1.), tint + .4, .4), cov); }
 `,
   start({ gl, obj, items, reduced }) {

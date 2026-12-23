@@ -12,11 +12,26 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=39" />
+  <!-- just the letters of the name, in the app's own typeface -->
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600&text=NewDal%20&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <!-- the lettering loads alongside the page, so the loading screen never waits for it -->
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" data-fonts="all" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" /></noscript>
+  <script>/* night unless you chose day, from the very first frame */
+    try { if (localStorage.getItem("mode") !== "day") throw 0; } catch (e) { var r = document.documentElement.style; r.setProperty("--bg", "rgb(22, 22, 20)"); r.setProperty("--ink", "rgb(241, 239, 234)"); r.setProperty("--muted", "rgb(142, 140, 134)"); }
+  </script>
+  <link rel="modulepreload" href="js/pebbles.js?v=1" />
+  <link rel="stylesheet" href="css/style.css?v=65" />
+  <link rel="stylesheet" href="css/deal.css?v=5" />
 </head>
 <body data-page="project">
   <div class="curtain" aria-hidden="true"></div>
+  <!-- while the page is made ready, the two sides come together. Fades by itself if anything goes wrong (css) -->
+  <div class="loader" role="status">
+    <span class="loader__pair" aria-hidden="true"><i></i><i></i></span>
+    <span class="loader__word mono">Loading</span>
+  </div>
+  <noscript><style>.loader { display: none; }</style></noscript>
 
   <header class="bar">
     <a href="index.html" class="bar__brand mono">Jonah Dworkin</a>
@@ -27,40 +42,48 @@
     <a href="about.html#contact" class="bar__contact mono" data-scramble>Contact</a>
   </header>
 
-  <canvas class="wave" aria-hidden="true"></canvas>
+  <!-- the app's own mark, made real: a purple pebble of glass for the artist and a blue one for the label.
+       Each goes down the page with its own side's screens, and at the end they come together (js/pebbles.js) -->
+  <canvas class="stream" aria-hidden="true"></canvas>
 
-  <main class="proj" id="top">
-    <section class="proj-hero" data-title="New Deal" data-jp="取引">
-      <h1 class="proj-hero__title sr-only">New Deal — a marketplace for music deals</h1>
+  <main class="proj deal" id="top" data-object="pebbles">
+    <section class="proj-hero hero">
+      <h1 class="deal__name" aria-label="New Deal — a marketplace for music deals">New Deal</h1>
+      <p class="gloss mono"><span>A marketplace for music deals</span><span>Artists list, labels bid</span></p>
     </section>
 
-    <!-- a ring of phones: the title lands on the front one, scrolling turns the ring -->
-    <section class="ring" data-ring aria-label="New Deal, screen by screen">
-      <div class="ring__stage">
-        <div class="ring__spin">
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-00-welcome.webp" alt="New Deal — Welcome" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-01-which.webp" alt="New Deal — Choose a side: artist, or label, publisher, merch company" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-09-territory.webp" alt="New Deal — Territory" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-11-review.webp" alt="New Deal — Review your deals" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-07-artist-home.webp" alt="New Deal — Artist home with bids" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-02-markets.webp" alt="New Deal — Markets" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-03-market-page.webp" alt="New Deal — An artist's market page" /></span></div></figure>
-          <figure class="ring__item"><div class="ring__phone"><span class="thumb ring__screen"><img src="assets/img/nd-04-place-bid.webp" alt="New Deal — Place a bid" /></span></div></figure>
-        </div>
+    <section class="deal__side deal__side--ask" aria-label="Which one are you?">
+      <div class="deal__strip" style="--n: 1">
+        <span class="thumb"><img src="assets/img/nd-01-which.webp" alt="New Deal — Choose a side: artist, or label, publisher, merch company" /></span>
       </div>
     </section>
-
-    <section class="proj-info proj-info--short" data-reveal>
-      <p class="proj-info__lede">A marketplace for music deals. Artists list, labels bid.</p>
+    <section class="deal__side deal__side--artist" aria-label="The artist's side">
+      <div class="deal__strip" style="--n: 4">
+        <span class="thumb"><img src="assets/img/nd-08-deal-kind.webp" alt="New Deal — What kind of deal?" /></span>
+        <span class="thumb"><img src="assets/img/nd-09-territory.webp" alt="New Deal — Territory" /></span>
+        <span class="thumb"><img src="assets/img/nd-11-review.webp" alt="New Deal — Review your deals" /></span>
+        <span class="thumb"><img src="assets/img/nd-07-artist-home.webp" alt="New Deal — Artist home with bids" /></span>
+      </div>
     </section>
+    <section class="deal__side deal__side--label" aria-label="The label's side">
+      <div class="deal__strip" style="--n: 4">
+        <span class="thumb"><img src="assets/img/nd-02-markets.webp" alt="New Deal — Markets" /></span>
+        <span class="thumb"><img src="assets/img/nd-03-market-page.webp" alt="New Deal — An artist's market page" /></span>
+        <span class="thumb"><img src="assets/img/nd-04-place-bid.webp" alt="New Deal — Place a bid" /></span>
+        <span class="thumb"><img src="assets/img/nd-05-my-bids.webp" alt="New Deal — My bids" /></span>
+      </div>
+    </section>
+    <section class="deal__done" aria-hidden="true"></section>
 
-    <a class="proj-next" href="cue.html">
-      <span class="proj-next__title mono"><span data-scramble>Cue</span> →</span>
-    </a>
-    <footer class="proj-foot mono">
-      <span>© 2026 Jonah Dworkin</span>
-      <a href="index.html#work" data-scramble>All work</a>
-    </footer>
+    <div class="deal__end">
+      <a class="proj-next" href="cue.html">
+        <span class="proj-next__title mono"><span data-scramble>Cue</span> →</span>
+      </a>
+      <footer class="proj-foot mono">
+        <span>© 2026 Jonah Dworkin</span>
+        <a href="index.html#work" data-scramble>All work</a>
+      </footer>
+    </div>
   </main>
 
   <div class="controls mono" role="group" aria-label="Colour mode">
@@ -71,6 +94,6 @@
   <script src="assets/vendor/gsap.min.js"></script>
   <script src="assets/vendor/ScrollTrigger.min.js"></script>
   <script src="assets/vendor/lenis.min.js"></script>
-  <script src="js/main.js?v=62"></script>
+  <script src="js/main.js?v=155"></script>
 </body>
 </html>

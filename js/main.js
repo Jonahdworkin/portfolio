@@ -35,12 +35,20 @@
     themeMeta.setAttribute("content", THEMES[name]["--bg"]);
   }
 
+  // on the home page the font lists arrive after the page does. Resolves once the browser knows a list's fonts by name
+  const listed = (which) => new Promise((r) => {
+    const l = $(`link[data-fonts="${which}"]`); let tries = 0;
+    if (!l) return r();
+    const known = () => ((l.sheet && l.media === "all" && [...document.fonts].some((f) => which === "all" ? /Plex/.test(f.family) : f.weight === "800")) || tries++ > 40 ? r() : setTimeout(known, 25));
+    if (l.media === "all") return known();
+    l.addEventListener("load", known); l.addEventListener("error", r);
+  });
   const fontsReady = Promise.race([
-    Promise.all([
+    listed("all").then(() => Promise.all([
       document.fonts.load('400 1em "Instrument Serif"'),
       document.fonts.load('400 1em "IBM Plex Mono"'),
       document.fonts.load('500 1em "Zen Kaku Gothic New"', "・ー二ニ三キヰ音花桜ヽ｜"),
-    ]).catch(() => {}),
+    ])).catch(() => {}),
     new Promise((r) => setTimeout(r, 2000)),
   ]);
 
@@ -357,15 +365,25 @@
   const curtain = $(".curtain");
   let lenis = null;
   let leaving = false;
+  let surfaceTo = null; // on pages that stand in the stream: how much of the water the page's colour covers
   function scrollToTarget(target, immediate = false) {
+    if (target && target.id === "work" && root.classList.contains("has-stream")) { // stop where the first pool is whole, in the middle of the window
+      const r = $(".reel__strip", target).getBoundingClientRect();
+      target = Math.max(1, Math.round(r.top + window.scrollY + r.height / 2 - window.innerHeight * 0.55));
+    }
     if (lenis) lenis.scrollTo(target, immediate ? { immediate: true } : { duration: 1.6, easing: (t) => 1 - Math.pow(1 - t, 4) });
     else if (target === 0) window.scrollTo({ top: 0 });
+    else if (typeof target === "number") window.scrollTo({ top: target });
     else target.scrollIntoView();
   }
   function leave(href) {
     if (leaving) return;
-    leaving = true;
+    leaving = true; window.dispatchEvent(new Event("leaving")); // the record fades (see player.js)
     if (reduced) return (location.href = href);
+    if (surfaceTo) { // the water closes over the page
+      gsap.to(".bar, main, .controls", { opacity: 0, duration: 0.4, ease: "power1.in" });
+      return surfaceTo(1, 0.55, () => (location.href = href));
+    }
     curtain.style.animation = "none";
     gsap.fromTo(curtain, { opacity: 0, visibility: "visible" }, {
       opacity: 1, duration: 0.4, ease: "power2.in",
@@ -387,7 +405,7 @@
     leave(url.href);
   });
   window.addEventListener("pageshow", (e) => {
-    if (e.persisted) { leaving = false; gsap.set(curtain, { opacity: 0, visibility: "hidden" }); }
+    if (e.persisted) { leaving = false; if (surfaceTo) { gsap.set(".bar, main, .controls", { opacity: 1 }); surfaceTo(0, 0.8); } gsap.set(curtain, { opacity: 0, visibility: "hidden" }); }
   });
 
   function startLenis() {
@@ -398,9 +416,6 @@
     gsap.ticker.lagSmoothing(0);
   }
 
-  if (page === "home") initHome();
-  else if (page === "project") initProject();
-  else initScrollPage();
 
   /* ========================================================================
      HOME
@@ -409,7 +424,11 @@
     startLenis();
     window.scrollTo(0, 0);
     const sound = createSound();
-    const wave = createWave($(".wave"), sound);
+    openHome(sound).then((ok) => { if (!ok) { openHelix(); loaded(); } });
+  }
+  // no WebGL2: the hero is the helix, written in characters
+  function openHelix() {
+    const wave = createWave($(".wave"));
 
     /* ---- the work: rows decode in as they arrive ---- */
     const rows = $$(".reel__row").map((row) => ({ row, decoders: $$(".thumb img", row).map(makeDecoder), shown: false, managed: false }));
@@ -451,15 +470,10 @@
       t.addEventListener("mouseleave", () => { v.pause(); t.classList.remove("is-playing"); });
     });
 
-    /* ---- sound wakes with the first click, tap or key press (a browser rule) ---- */
-    const wake = () => sound.start();
-    window.addEventListener("pointerdown", wake, true);
-    window.addEventListener("keydown", wake, true);
-
     setupModes(() => wave.recolor());
     if (location.hash === "#work") fontsReady.then(() => scrollToTarget($("#work"), true));
 
-    /* ---- opening: silence, then sound ---- */
+    /* ---- opening ---- */
     const chrome = [".bar"];
     if (reduced) { wave.amp(1, 0); return; }
     gsap.set(chrome, { opacity: 0 });
@@ -470,13 +484,362 @@
     });
   }
 
+  /* ---- the loading screen: it fills as the water is made ready, then clears ---- */
+  const loader = $(".loader"), loaderWater = $(".loader__water");
+  const hold = (e) => e.preventDefault(); // the page stays put until it can be seen
+  if (loader) loader.addEventListener("wheel", hold, { passive: false });
+  const loading = (p) => { if (loaderWater) loaderWater.style.transform = `translateY(${(100 - p * 86).toFixed(1)}%)`; };
+  const loaded = () => { if (loader) { loader.classList.add("is-done"); loader.removeEventListener("wheel", hold); } };
+
+  /* ---- the stream: a block of water on the bare page, and what it spills (see water.js) ---- */
+  function loadStream(options) { // resolves to null wherever it can't run, and the page falls back to its characters
+    const canvas = $(".stream");
+    let ok = false;
+    try { ok = !!canvas && !!document.createElement("canvas").getContext("webgl2"); } catch {}
+    if (!ok) return Promise.resolve(null);
+    return import("./water.js?v=72").then(async ({ createStream }) => {
+      loading(0.12);
+      const stream = createStream({
+        canvas, reduced, fonts: listed("carved"), ticker: gsap.ticker,
+        small: !finePointer || Math.min(window.innerWidth, window.innerHeight) < 700,
+        night: () => currentTheme === "sumi",
+        bg: () => THEMES[currentTheme]["--bg"].match(/\d+/g).slice(0, 3).map(Number),
+        ...options,
+      });
+      if (stream) await stream.prepare((p) => loading(0.2 + p * 0.8)); // nothing is shown until all of it is ready
+      return stream;
+    }).catch((err) => { console.warn("stream: falling back —", err); return null; });
+  }
+  const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top + window.scrollY, w: r.width, h: r.height }; };
+  function wadeIn(stream) { // the first sight of the water, and everything that dims or parts it afterwards
+    root.classList.add("has-stream");
+    surfaceTo = (veil, duration, done) => gsap.to(stream.S, { veil, duration: reduced ? 0 : duration, ease: "power2.inOut", overwrite: true, onComplete: done });
+    surfaceTo(0, 2.2);
+    setupModes(() => stream.recolor());
+  }
+
+  function openHome(sound) {
+    const stones = $$(".stone"), rows = $$(".reel__row"), thumbs = $$(".reel .thumb");
+    root.classList.add("has-stream"); // the pools need their room before the water is measured
+    rows.forEach((r) => { const n = $$(".thumb", r).length; r.style.setProperty("--n", n); r.style.setProperty("--n-narrow", n / 2); });
+    return loadStream({
+      screens: thumbs.map((t) => ({ pool: rows.indexOf(t.closest(".reel__row")) + 1, src: $("img", t).getAttribute("src"), rect: () => onPage(t) })),
+      // each pool is as big as its row of screens, and a little water all round
+      pools: () => rows.map((r) => { const b = onPage($(".reel__strip", r)), px = Math.min(b.x * 0.72, 44), py = window.innerHeight * 0.055; return { x: b.x - px, y: b.y - py, w: b.w + px * 2, h: b.h + py * 2 }; }),
+      names: stones.map((a) => a.textContent.trim()), // cut into the stones
+      deck: $(".deck"), sound, // the record player (see player.js)
+      onTurn: () => root.classList.add("has-turned"),
+      onSpill: (on) => root.classList.toggle("has-spilled", on),
+      onTilt: (t) => root.classList.toggle("is-under", t > 0.45),
+      onPlace: (at) => at.forEach((p, i) => {
+        stones[i].style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y + window.scrollY).toFixed(1)}px)`;
+        stones[i].style.setProperty("--r", p.r.toFixed(1) + "px");
+      }),
+    }).then((stream) => {
+      if (!stream) { root.classList.remove("has-stream"); return false; }
+      $(".wave").remove();
+      wadeIn(stream);
+      loaded();
+
+      stones.forEach((a, i) => {
+        const on = () => { if (root.classList.contains("is-turning")) return; stream.hot(i, true); stream.ring(i); }, off = () => stream.hot(i, false);
+        a.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && on());
+        a.addEventListener("pointerleave", off);
+        a.addEventListener("focus", () => a.matches(":focus-visible") && on());
+        a.addEventListener("blur", off);
+      });
+      // touch a screen and it rises out of the water; an Apple Music one starts to play
+      thumbs.forEach((t, i) => {
+        const v = $("video", t);
+        t.addEventListener("pointerenter", (e) => {
+          if (e.pointerType === "touch") return;
+          stream.lift(i, true);
+          if (!v) return;
+          if (!v.src) v.src = v.dataset.src;
+          v.play().then(() => t.matches(":hover") && stream.video(i, v)).catch(() => {});
+        });
+        t.addEventListener("pointerleave", () => { if (!up[rows.indexOf(t.closest(".reel__row"))]) stream.lift(i, false); if (v) { v.pause(); stream.video(i, null); } });
+      });
+      const up = rows.map(() => false), rise = () => { // each row's screens come up clear of the water as you reach them, and sink back as you go
+        const H = window.innerHeight;
+        rows.forEach((r, k) => {
+          const b = r.getBoundingClientRect(), on = Math.abs(b.top + b.height / 2 - H / 2) < Math.max(H * 0.34, b.height / 2 - H * 0.15); if (on === up[k]) return; up[k] = on;
+          thumbs.filter((t) => r.contains(t)).forEach((t, i) => setTimeout(() => up[k] === on && stream.lift(thumbs.indexOf(t), on), reduced ? 0 : 60 + i * 55));
+        });
+      };
+      window.addEventListener("scroll", rise, { passive: true }); window.addEventListener("resize", rise); rise();
+      rows.forEach((r) => {
+        const all = (on) => thumbs.forEach((t, i) => r.contains(t) && stream.lift(i, on));
+        r.addEventListener("focus", () => r.matches(":focus-visible") && all(true));
+        r.addEventListener("blur", () => up[rows.indexOf(r)] || all(false));
+        r.addEventListener("click", (e) => { // leaving through a project: all of its screens come up first
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault(); e.stopPropagation();
+          all(true);
+          setTimeout(() => leave(r.href), reduced ? 0 : 420);
+        }, true);
+      });
+
+      const wake = () => sound.start();
+      window.addEventListener("pointerdown", wake, true);
+      window.addEventListener("keydown", wake, true);
+      const controls = $(".controls");
+      const fade = () => { const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5)); controls.style.opacity = f; controls.style.pointerEvents = f < 0.2 ? "none" : ""; };
+      window.addEventListener("scroll", fade, { passive: true });
+      if (location.hash === "#work") fontsReady.then(() => scrollToTarget($("#work"), true));
+      if (location.hostname === "localhost") window.__stream = stream; // for tuning
+      if (reduced) return true;
+      gsap.fromTo([".bar", ".controls"], { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.8, onComplete: fade });
+      gsap.fromTo(".turn", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.out", delay: 2.2, clearProps: "opacity" });
+      return true;
+    });
+  }
+
+  /* ---- the same water on every page. A tank to itself, one stone in it, and pools for whatever the page has to show ---- */
+  const poolRound = (els) => { // as big as what lies in it, and a little water all round
+    const b = els.map(onPage), x = Math.min(...b.map((r) => r.x)), y = Math.min(...b.map((r) => r.y)), px = Math.min(parseFloat(getComputedStyle(root).getPropertyValue("--pool-x")) || 40, x * 0.72), py = window.innerHeight * 0.055;
+    return { x: x - px, y: y - py, w: Math.max(...b.map((r) => r.x + r.w)) - x + px * 2, h: Math.max(...b.map((r) => r.y + r.h)) - y + py * 2 };
+  };
+  const water = { onSpill: (on) => root.classList.toggle("has-spilled", on), onTilt: (t) => root.classList.toggle("is-under", t > 0.45) };
+  const shadeBar = () => { const f = () => root.classList.toggle("is-under", window.scrollY > window.innerHeight * 0.3); window.addEventListener("scroll", f, { passive: true }); f(); }; // on a phone the page fades out under the menu (css)
+  function arrive(stream) { // the page comes up out of the loading screen
+    wadeIn(stream);
+    loaded();
+    const controls = $(".controls"), gloss = $(".gloss");
+    const fade = () => { const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5)); for (const el of [controls, gloss]) if (el) { el.style.opacity = f; el.style.pointerEvents = f < 0.2 ? "none" : ""; } };
+    window.addEventListener("scroll", fade, { passive: true }); shadeBar();
+    if (location.hostname === "localhost") window.__stream = stream; // for tuning
+    if (!reduced) gsap.fromTo([".bar", ".controls", ".gloss"].filter((x) => $(x)), { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.8, onComplete: fade });
+  }
+
+  /* ---- a project: its own stone, then its screens, rising clear of the water as you reach them,
+     and where the water ends, the stone of the next project ---- */
+  const STONES = ["New Deal", "Cue", "Apple Music"];
+  function openProject() {
+    const main = $(".proj"), hero = $(".proj-hero"), next = $(".proj-next"), nextName = $("[data-scramble]", next).textContent.trim();
+    const el = (tag, cls, attrs = {}) => { const e = document.createElement(tag); e.className = cls; for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+    const reel = el("section", "reel reel--own", { "aria-label": $(".ring").getAttribute("aria-label") });
+    const row = (things, cls) => { const r = el("div", "reel__row " + cls, { "data-pool": "" }), strip = el("div", "reel__strip"); r.style.setProperty("--n", things.length); strip.append(...things); r.append(strip); reel.append(r); return r; };
+    const screens = $$(".ring__item:not([aria-hidden]) .thumb").map((t) => { const c = t.cloneNode(true); c.classList.remove("ring__screen"); return c; }), per = +main.dataset.perPool || 4;
+    for (let i = 0; i < screens.length; i += per) row(screens.slice(i, i + per), "reel__row--" + per);
+    const films = $$(".films__item").map((f) => f.cloneNode(true)); if (films.length) row(films, "reel__row--films");
+    const onward = el("a", "reel__row reel__row--next", { href: next.getAttribute("href"), "data-pool": "", "aria-label": `Next project: ${nextName}` });
+    onward.innerHTML = '<span class="reel__meta mono"><span class="reel__name">Next</span><span class="reel__go">View →</span></span><span class="reel__strip"></span>';
+    reel.append(onward);
+    hero.after(reel);
+    hero.classList.add("hero");
+    root.classList.add("has-stream");
+    const rows = $$(".reel__row", reel), thumbs = $$(".thumb", reel);
+    return loadStream({
+      ...water,
+      scene: {
+        name: hero.dataset.title, cast: [{ stone: STONES.indexOf(hero.dataset.title), fine: true }, { stone: STONES.indexOf(nextName), pool: rows.length }],
+        wide: { pool: [0, -0.2, 4.7, 3.0], gap: [1.9, 2.2], stones: [[-0.85, -0.45, 1.62], [0, 0.1, 1.15]], koi: [[2.9, 1.3, 2.5], [2.5, -1.4, 0.4]] },
+        tall: { pool: [0, -0.4, 1.98, 3.5], gap: [0.8, 0.95], stones: [[-0.25, -0.95, 1.12], [0, 0.1, 0.86]], koi: [[0.9, 1.6, 2.6], [-0.8, 2.2, 0.2]] },
+      },
+      names: [hero.dataset.title, nextName],
+      screens: thumbs.map((t) => ({ pool: rows.indexOf(t.closest(".reel__row")) + 1, kind: t.closest(".films__item") ? "film" : "phone", src: $("img", t).getAttribute("src"), rect: () => onPage(t) })),
+      pools: () => rows.map((r) => poolRound(r === onward ? [$(".reel__strip", r)] : $$(".thumb", r))),
+    }).then((stream) => {
+      if (!stream) { reel.remove(); hero.classList.remove("hero"); root.classList.remove("has-stream"); return false; }
+      $(".wave").remove();
+      arrive(stream);
+      const at = (t) => thumbs.indexOf(t);
+      const play = (t, asked) => { const v = $("video", t); if (!v || (reduced && asked !== true)) return; if (!v.src) v.src = v.dataset.src; v.play().then(() => stream.video(at(t), v)).catch(() => {}); };
+
+      // recordings take turns, left to right; point at one and it goes next. Films play side by side
+      const pools = rows.filter((r) => r !== onward).map((r) => {
+        const mine = $$(".thumb", r), p = { r, mine, on: false, now: null }, turns = $(".films__item", r) ? [] : mine.filter((t) => $("video", t));
+        p.start = () => { if (!turns.length) return mine.forEach(play); play((p.now = p.now || turns[0])); };
+        p.stop = () => mine.forEach((t) => { const v = $("video", t); if (v) v.pause(); });
+        turns.forEach((t, i) => {
+          const v = $("video", t); v.loop = false; v.removeAttribute("loop");
+          const go = (to) => { if (p.now !== to) { if (p.now) $("video", p.now).pause(); p.now = to; } if (p.on) play(to); };
+          v.addEventListener("ended", () => { if (p.on && p.now === t) go(turns[(i + 1) % turns.length]); });
+          t.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && go(t));
+          t.addEventListener("click", () => go(t));
+        });
+        return p;
+      });
+      // the screens rise as their pool reaches the middle of the window, one after another, and sink back as it goes
+      const tide = () => {
+        const H = window.innerHeight;
+        for (const p of pools) {
+          const b = p.r.getBoundingClientRect(), off = Math.abs(b.top + b.height / 2 - H / 2), on = off < Math.max(H * 0.30, b.height / 2 - H * 0.2);
+          if (on === p.on) continue;
+          p.on = on; on ? p.start() : p.stop();
+          p.mine.forEach((t, i) => setTimeout(() => stream.lift(at(t), p.on), reduced ? 0 : 60 + i * 80));
+        }
+      };
+      window.addEventListener("scroll", tide, { passive: true }); window.addEventListener("resize", tide); tide();
+
+      const items = films.map((f) => ({ f, v: $("video", f), b: $(".films__sound", f) })); // click a film to hear it; one at a time
+      const hear = (o, on) => { o.v.muted = !on; o.b.setAttribute("aria-pressed", String(on)); };
+      items.forEach((o) => o.f.addEventListener("click", () => { const on = o.v.muted; items.forEach((x) => hear(x, x === o && on)); play($(".thumb", o.f), true); }));
+
+      const warm = (on) => () => { stream.hot(1, on); if (on) stream.ring(1); };
+      onward.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && warm(true)()); onward.addEventListener("pointerleave", warm(false));
+      onward.addEventListener("focus", () => onward.matches(":focus-visible") && warm(true)()); onward.addEventListener("blur", warm(false));
+      return true;
+    });
+  }
+
+  /* ---- New Deal: a purple pebble and a blue one, the artist and the label (js/pebbles.js) ---- */
+  async function openPebbles() {
+    const thumbs = $$(".deal .thumb"), sides = $$(".deal__side"), name = $(".deal__name"), pair = $(".loader__pair");
+    root.classList.add("has-stream");
+    const [{ createPebbles }] = await Promise.all([import("./pebbles.js?v=1"), Promise.race([document.fonts.ready.then(() => document.fonts.load('600 100px "Archivo"', "New Deal")), new Promise((r) => setTimeout(r, 2500))])]);
+    await document.fonts.load('600 100px "Archivo"', "New Deal").catch(() => {});
+    const rgb = (k) => THEMES[currentTheme][k].match(/\d+/g).slice(0, 3).map(Number);
+    const stream = await createPebbles({
+      canvas: $(".stream"), reduced, ticker: gsap.ticker, onProgress: (p) => pair && pair.style.setProperty("--load", p),
+      colors: () => ({ bg: rgb("--bg"), ink: rgb("--ink"), night: currentTheme === "sumi" }),
+      title: { family: '"Archivo", "Helvetica Neue", Arial, sans-serif', weight: 600, rect: () => { const r = onPage(name), size = parseFloat(getComputedStyle(name).fontSize), two = window.innerWidth <= 700; return { ...r, size, lines: two ? ["New", "Deal"] : ["New Deal"] }; } },
+      phones: thumbs.map((t) => ({ src: $("img", t).getAttribute("src"), rect: () => onPage(t) })),
+      // where the pebbles lie at each stop on the way down: the name, the question, the artist's side, the label's side, the deal
+      stages: (W, H) => {
+        const tall = W <= 700, mid = (el) => { const r = onPage(el); return { cx: r.x + r.w / 2, cy: r.y + r.h / 2, ...r }; }, stop = (el) => { const m = mid(el); return m.cy - H / 2; };
+        const n = mid(name), ask = mid($(".deal__strip", sides[0])), art = mid($(".deal__strip", sides[1])), lab = mid($(".deal__strip", sides[2])), end = mid($(".deal__done"));
+        const A = tall ? W * 0.27 : Math.min(W * 0.15, H * 0.255), a = tall ? W * 0.21 : Math.min(W * 0.115, H * 0.19), s = tall ? W * 0.17 : Math.min(W * 0.085, H * 0.14), e = tall ? W * 0.285 : Math.min(W * 0.185, H * 0.32);
+        const last = lastView(tall), fit = Math.min(e, last.h * 0.46), P = Math.PI, egg = (x, y, a_, r) => ({ x, y, a: a_, r });
+        return [
+          { at: 0, eggs: tall ? [egg(W * 0.30, n.cy - n.h * 0.62, A, P + 0.35), egg(W * 0.70, n.cy + n.h * 0.60, A, 0.3)] : [egg(n.cx - W * 0.292, n.cy + H * 0.16, A, P - 0.22), egg(n.cx + W * 0.292, n.cy - H * 0.16, A, -0.2)] },
+          { at: stop(sides[0]), eggs: tall ? [egg(ask.x - a * 0.28, ask.cy - ask.h * 0.06, a, P + 0.5), egg(ask.x + ask.w + a * 0.12, ask.cy + ask.h * 0.46, a, 0.5)] : [egg(ask.x - a * 1.18, ask.cy - ask.h * 0.12, a, P + 0.12), egg(ask.x + ask.w + a * 1.18, ask.cy + ask.h * 0.2, a, 0.12)] },
+          { at: stop(sides[1]), eggs: [egg(art.x + (tall ? s * 0.5 : -s * 0.2), art.y - s * (tall ? 0.25 : 0.1), s, P + 0.4), egg(W + a * 1.6, art.cy + art.h * 0.2, a, 0.4)] },
+          { at: stop(sides[2]), eggs: [egg(-a * 1.6, lab.cy + lab.h * 0.1, a, P - 0.3), egg(lab.x + lab.w + (tall ? -s * 0.5 : s * 0.2), lab.y + lab.h + s * (tall ? 0.2 : 0.05), s, 0.4)] },
+          { at: last.at, eggs: [egg(end.cx - fit * 0.62, last.y, fit, P), egg(end.cx + fit * 0.62, last.y, fit, 0)] },
+        ];
+      },
+    });
+    if (!stream) throw new Error("no WebGL2");
+    arrive(stream);
+    thumbs.forEach((t, i) => { t.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && stream.lift(i, true)); t.addEventListener("pointerleave", () => stream.lift(i, false)); });
+    // the window's light follows the cursor a little, and a pebble can be picked up
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      stream.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1); stream.drag(e.clientX, e.clientY);
+      root.classList.toggle("is-over-glass", !stream.held && !e.target.closest("a, button") && stream.over(e.clientX, e.clientY) >= 0);
+    });
+    window.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" || e.button || e.target.closest("a, button")) return; const i = stream.over(e.clientX, e.clientY); if (i < 0) return; e.preventDefault(); stream.grab(i, e.clientX, e.clientY); root.classList.add("is-holding"); });
+    for (const k of ["pointerup", "pointercancel", "blur"]) window.addEventListener(k, () => { stream.drop(); root.classList.remove("is-holding"); });
+  }
+
+  /* ---- about: a cherry tree on a rock, and six photographs in the water, like prints being washed ---- */
+  // the end of a project page: the room left between the menu and the next project's name, with the page scrolled all the way down
+  const lastView = () => { const H = window.innerHeight, at = Math.max(1, root.scrollHeight - H), top = 64, foot = onPage($(".deal__end")).y - at; return { at, h: foot - top, y: at + (top + foot) / 2 }; };
+  /* ---- Cue and Apple Music: one real thing on the page (js/desk.js): the app's record, and a slab of glass that takes the colour of the song ---- */
+  const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+  const THINGS = {
+    record: {
+      file: "./vinyl.js?v=2", pick: "vinyl", face: '"Source Serif 4"', family: '"Source Serif 4", "New York", Georgia, serif', lines: () => ["Cue"], spacing: -0.05, base: 0.76,
+      stages: ({ W, H, tall, mid, stop, sides, strip, name, done, last }) => {
+        const n = mid(name), ask = mid($(".thumb", sides[0])), two = mid(strip(sides[1])), films = mid(strip(sides[2])), end = mid(done), rim = ask.w * 0.026, s = tall ? W * 0.20 : Math.min(W * 0.10, H * 0.17);
+        const land = { x: ask.x + rim + (ask.w - rim * 2) * 0.5, y: ask.y + rim + (ask.h - rim * 2) * 0.2587, a: (ask.w - rim * 2) * 0.2255, stick: true }; // right on top of the record in the picture
+        return [
+          tall ? { at: 0, x: W * 0.58, y: n.cy + H * 0.235, a: W * 0.39, z: 0.05 } : { at: 0, x: n.cx + size(name) * 1.04, y: n.cy + H * 0.04, a: size(name) * 0.535, z: 0.05 },
+          { at: stop(sides[0]) - H * 0.10, ...land }, { at: stop(sides[0]) + H * 0.16, ...land },
+          { at: stop(strip(sides[1])), x: Math.min(two.x + two.w + (tall ? -s * 0.35 : s * 0.12), W - s - 14), y: two.y - s * (tall ? 0.35 : 0.12), a: s, z: 0.05 },
+          { at: stop(strip(sides[2])), x: films.cx, y: tall ? films.cy : films.y + films.h * 0.98, a: s * (tall ? 0.8 : 1), z: 0.05 },
+          { at: last.at, x: end.cx, y: last.y, a: Math.min(W * 0.40, last.h * 0.46), z: 0.05 },
+        ];
+      },
+    },
+    slab: {
+      file: "./slab.js?v=1", pick: "slab", face: '"Inter"', family: '"Inter", -apple-system, "Helvetica Neue", Arial, sans-serif', lines: (tall) => (tall ? ["Apple", "Music"] : ["Apple Music"]), spacing: -0.055, base: 0.79,
+      stages: ({ W, H, tall, mid, stop, sides, name, done, last }) => {
+        const n = mid(name), end = mid(done), a = tall ? W * 0.25 : Math.min(W * 0.135, H * 0.225);
+        return [
+          tall ? { at: 0, x: W * 0.62, y: n.cy + n.h * 0.10, a: W * 0.29, r: 0.22, z: 0.10 } : { at: 0, x: n.cx + W * 0.045, y: n.cy + H * 0.02, a: Math.min(W * 0.145, H * 0.25), r: 0.20, z: 0.10 },
+          ...sides.map((el, i) => { const p = mid($(".thumb", el)), way = i % 2 ? -1 : 1; return { at: stop(el), x: p.cx + way * (p.w / 2 + a * (tall ? 0.22 : 0.62)), y: p.cy + p.h * (tall ? 0.36 : [0.16, -0.14, 0.18, -0.12][i]), a, r: way * [-0.16, 0.13, 0.12, -0.14][i], z: 0.12 }; }),
+          { at: last.at, x: end.cx, y: last.y, a: Math.min(W * 0.32, last.h * 0.38), r: 0.12, z: 0.12 },
+        ];
+      },
+    },
+  };
+  async function openDesk(kind) {
+    const T = THINGS[kind], thumbs = $$(".deal .thumb"), sides = $$(".deal__side"), name = $(".deal__name"), done = $(".deal__done"), meter = $(".loader > [class]"), text = name.textContent;
+    root.classList.add("has-stream");
+    const wait = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 2500))]), face = () => Promise.all([document.fonts.load(`600 100px ${T.face}`, text), kind === "record" && document.fonts.load(`500 40px ${T.face}`, "1")]).catch(() => {});
+    const [{ createDesk }, made] = await Promise.all([import("./desk.js?v=1"), import(T.file), wait(document.fonts.ready.then(face).then(face))]);
+    const rgb = (k) => THEMES[currentTheme][k].match(/\d+/g).slice(0, 3).map(Number), tall = () => window.innerWidth <= 700;
+    const videos = thumbs.map((t) => $("video", t));
+    const stream = await createDesk({
+      canvas: $(".stream"), reduced, ticker: gsap.ticker, onProgress: (p) => meter && meter.style.setProperty("--load", p), thing: made[T.pick],
+      colors: () => ({ bg: rgb("--bg"), ink: rgb("--ink"), night: currentTheme === "sumi" }),
+      title: { family: T.family, weight: 600, spacing: T.spacing, base: T.base, rect: () => ({ ...onPage(name), size: parseFloat(getComputedStyle(name).fontSize), lines: T.lines(tall()) }) },
+      items: thumbs.map((t, i) => ({ src: $("img", t).getAttribute("src"), video: videos[i], film_: t.classList.contains("thumb--film"), rect: () => onPage(t) })),
+      stages: (W, H) => { const mid = (el) => { const r = onPage(el); return { cx: r.x + r.w / 2, cy: r.y + r.h / 2, ...r }; }; return T.stages({ W, H, tall: tall(), mid, stop: (el) => mid(el).cy - H / 2, sides, strip: (el) => $(".deal__strip", el), name, done, last: lastView() }); },
+    });
+    if (!stream) throw new Error("no WebGL2");
+    arrive(stream);
+    thumbs.forEach((t, i) => { t.addEventListener("pointerenter", (e) => e.pointerType !== "touch" && stream.lift(i, true)); t.addEventListener("pointerleave", () => stream.lift(i, false)); });
+
+    // recordings and films play while they are near the middle of the window, and fetch themselves just before
+    const start = (v) => { if (!v.src) { v.src = v.dataset.src; v.preload = "auto"; } return v.play().catch(() => {}); };
+    const tide = () => {
+      const H = window.innerHeight; let best = -1, near = 1e9;
+      thumbs.forEach((t, i) => {
+        const v = videos[i]; if (!v) return; const b = t.getBoundingClientRect(), off = Math.abs(b.top + b.height / 2 - H / 2);
+        if (off < near) { near = off; best = i; }
+        if (off < H * 1.6 && !v.src && !reduced) { v.src = v.dataset.src; v.preload = "auto"; }
+        if (off < H * 0.72 && !reduced) { if (v.paused) start(v); } else if (!v.paused) v.pause();
+      });
+      if (kind === "slab" && best >= 0) stream.own.play(best);
+    };
+    window.addEventListener("scroll", tide, { passive: true }); window.addEventListener("resize", tide); tide();
+    const films = $$(".films__item").map((f) => ({ f, v: $("video", f), b: $(".films__sound", f) })); // click a film to hear it; one at a time
+    films.forEach((o) => o.f.addEventListener("click", () => { const on = o.v.muted; films.forEach((x) => { x.v.muted = !(x === o && on); x.b.setAttribute("aria-pressed", String(x === o && on)); }); start(o.v); }));
+
+    // the window's light follows the cursor a little; and the thing itself can be picked up, or the record scratched
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
+      stream.look((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1); stream.drag(e.clientX, e.clientY);
+      root.classList.toggle("is-over-glass", !stream.held && !e.target.closest("a, button") && stream.over(e.clientX, e.clientY));
+    });
+    let took = false; window.addEventListener("click", (e) => { if (took) { took = false; e.stopPropagation(); e.preventDefault(); } }, true); // a hand on the thing is not a click on what lies under it
+    window.addEventListener("pointerdown", (e) => { took = false; if (e.pointerType === "touch" || e.button || e.target.closest("a, button") || !stream.over(e.clientX, e.clientY)) return; took = true; e.preventDefault(); stream.grab(e.clientX, e.clientY); root.classList.add("is-holding"); });
+    for (const k of ["pointerup", "pointercancel", "blur"]) window.addEventListener(k, () => { stream.drop(); root.classList.remove("is-holding"); });
+  }
+
+  /* ---- About: the cherry tree in its tray, against the page (js/bonsai.js) ---- */
+  async function openAbout() {
+    const hero = $(".about-hero"), prints = $$(".photos__print"), canvas = $(".stream"), disc = $(".loader > [class]");
+    let ok = false; try { ok = !!document.createElement("canvas").getContext("webgl2"); } catch {}
+    if (!ok) return false;
+    root.classList.add("has-stream");
+    try {
+      const pictures = Promise.all(prints.map((p) => { const im = $("img", p); im.loading = "eager"; im.decoding = "sync"; return im.decode().catch(() => {}); })); // decoded behind the loading screen, not on the way down
+      const { createBonsai } = await import("./bonsai.js?v=3");
+      const stream = await createBonsai({
+        canvas, reduced, ticker: gsap.ticker, small: !finePointer || Math.min(window.innerWidth, window.innerHeight) < 700, night: () => currentTheme === "sumi", onProgress: (p) => disc && disc.style.setProperty("--load", p),
+        layout: (W, H) => { const h = onPage(hero), tall = W < 800, [a, b] = $$(".about-hero__name span").map(onPage), under = W <= H * 1.2 && !tall, unit = tall ? Math.min(W * 0.36, H * 0.215) : under ? Math.min(W * 0.30, (h.y + h.h * 0.80 - a.y - a.h) / 2.45) : Math.min(H * 0.29, W * 0.205); return { unit, x: tall ? W * 0.5 : (a.x + a.w + b.x) / 2 - unit * 0.16, base: h.y + h.h * (tall || under ? 0.80 : 0.865), petal: tall ? 1.25 : 1, edges: prints.map(onPage) }; },
+      });
+      await Promise.race([pictures, new Promise((r) => setTimeout(r, 2500))]);
+      $(".blossom").remove();
+      const veil = (to, duration, done) => gsap.to(canvas, { opacity: to, duration: reduced ? 0 : duration, ease: "power2.inOut", overwrite: true, onComplete: done });
+      surfaceTo = (v, duration, done) => veil(1 - v, duration, done); // day and night: the tree goes, the page turns, the tree is back
+      gsap.set(canvas, { opacity: 0 }); veil(1, 1.6); setupModes(() => stream.recolor());
+      loaded();
+      const controls = $(".controls"), soft = [controls, $(".gloss"), $(".about-hero__jp")], fade = () => { const f = clamp(0, 1, 1 - window.scrollY / (window.innerHeight * 0.5)); for (const el of soft) el.style.opacity = f; controls.style.pointerEvents = f < 0.2 ? "none" : ""; };
+      window.addEventListener("scroll", fade, { passive: true }); shadeBar(); if (location.hostname === "localhost") window.__stream = stream; // for tuning
+      if (!reduced) { gsap.fromTo(".about-hero__name", { opacity: 0 }, { opacity: 1, duration: 1.4, ease: "power2.out", delay: 0.2 }); gsap.fromTo([".bar", ...soft], { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.8, onComplete: fade }); }
+      window.addEventListener("load", () => stream.resize()); document.fonts.ready.then(() => stream.resize());
+      // move through the branches to shake petals loose; click for a gust
+      let x = 0;
+      hero.addEventListener("pointermove", (e) => { const d = Math.abs(e.clientX - x); x = e.clientX; if (e.pointerType !== "touch" && d < 200 && e.clientY < window.innerHeight * 0.55 && Math.abs(e.clientX - window.innerWidth * 0.5) < window.innerHeight * 0.36) stream.shake(d * 0.0009); });
+      hero.addEventListener("click", (e) => stream.blow(e.clientX < window.innerWidth / 2 ? 1 : -1));
+      return true;
+    } catch (err) { console.warn("bonsai: falling back —", err); root.classList.remove("has-stream"); return false; }
+  }
+
   /* ---- the wave ----------------------------------------------------------
      Two strands of a standing wave on a character grid. The cursor bends it
      like a string and swells it with how fast you move; a click plucks it and
-     sends a ripple along; dragging strums. Scrolling lets it fall back to
-     silence and scatter. The sound engine reads the exact same shape.
+     sends a ripple along. Scrolling lets it fall back to
+     silence and scatter. It makes no sound.
      ------------------------------------------------------------------------ */
-  function createWave(canvas, sound) {
+  const STRINGS = 13; // along the helix, one rung each
+  function createWave(canvas) {
     const ctx = canvas.getContext("2d");
     const S = { t: 0, amp: 0, mu: 0.5, muT: 0.5, energy: 0, energyT: 0, lastMove: 0, pull: 0, pullT: 0, pullV: 0, spin: 0, phase: 0, scroll: 0 };
     const ripples = [];
@@ -515,7 +878,7 @@
        along it, falling into shadow on the far side — written in the character ramp. Nearer
        parts are bigger and brighter (perspective), farther parts thinner and fogged. Every cell
        keeps only the nearest surface, and a thin gap is cut around whatever is in front, so the
-       far strand clearly passes behind. Thirteen rungs, one per koto string, join the strands
+       far strand clearly passes behind. Thirteen rungs, one per string, join the strands
        like a ladder; as the helix turns they lengthen, shorten and slip behind the strands.
        Pluck a string and its rung shivers red. */
     const RUNG = ["｜"], RUNG_UPRIGHT = ["ー"]; // a rung runs across the helix
@@ -625,7 +988,7 @@
       }
 
       // the rungs — one per string — from strand to strand, through the axis
-      const NS = sound.strings;
+      const NS = STRINGS;
       for (let s = 0; s < NS; s++) {
         const a = Math.min(AN - 1, Math.floor(((s + 0.5) / NS) * AN));
         const fade = cFade[a];
@@ -676,12 +1039,11 @@
     const now = () => performance.now();
     let down = false, downX = 0, downY = 0, lastStrike = 0, lastString = -1, lx = 0, ly = 0, lt = 0;
     const active = (e) => S.scroll < 0.4 && !e.target.closest("a, button");
-    const stringAt = (e) => clamp(0, sound.strings - 1, Math.floor(alongOf(e) * sound.strings));
+    const stringAt = (e) => clamp(0, STRINGS - 1, Math.floor(alongOf(e) * STRINGS));
     function strike(i, vel, delay = 0) {
-      ripples.push({ u: (i + 0.5) / sound.strings, t0: S.t + delay, s: 0.25 + vel * 0.6 });
+      ripples.push({ u: (i + 0.5) / STRINGS, t0: S.t + delay, s: 0.25 + vel * 0.6 });
       plucked[i] = S.t + delay; pluckVel[i] = vel;
       if (ripples.length > 18) ripples.shift();
-      sound.pluck(i, vel, api, delay);
       lastStrike = now();
     }
     window.addEventListener("pointermove", (e) => {
@@ -764,119 +1126,24 @@
         if (!ba.ok) canvas.style.opacity = opacity();
         draw();
       }
-      sound.update(api);
     });
 
     return api;
   }
 
-  /* ---- sound: the wave is a koto ----------------------------------------
-     Thirteen strings run invisibly across the screen, tuned to the yo scale
-     (D E G A B — the Japanese pentatonic with no half steps, so any strings
-     you sweep across sound consonant together). A click plucks hard. Each
-     note is a physically modelled string (Karplus-Strong), tuned exactly
-     with a fractional all-pass delay, and set ringing by the wave's own
-     shape under your pointer: a calm wave gives a round, warm note; a
-     jagged, rippling one a brighter twang. Notes are never bent off pitch.
+  /* ---- sound: only the record player makes any (see player.js) ----------
+     A browser lets a page make sound once you have clicked, tapped or
+     pressed a key; this holds the audio context the player plays into.
      ------------------------------------------------------------------------ */
   function createSound() {
-    const KOTO = [ // yo scale, from D3, equal temperament (A4 = 440)
-      ["D3", 146.83], ["E3", 164.81], ["G3", 196.0], ["A3", 220.0], ["B3", 246.94], ["D4", 293.66], ["E4", 329.63],
-      ["G4", 392.0], ["A4", 440.0], ["B4", 493.88], ["D5", 587.33], ["E5", 659.25], ["G5", 783.99],
-    ];
-    const s = { on: true, live: false, ctx: null, strings: KOTO.length, last: null, lastAt: 0 };
-    let bus = null, master = null;
-
-    function impulse(ctx, secs) {
-      const len = Math.round(ctx.sampleRate * secs), buf = ctx.createBuffer(2, len, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = buf.getChannelData(ch);
-        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.6);
-      }
-      return buf;
-    }
-
-    function build() {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      const ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0;
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.25;
-      // a little wooden body: warm low-mids, softened top
-      const body = ctx.createBiquadFilter(); body.type = "peaking"; body.frequency.value = 240; body.Q.value = 0.9; body.gain.value = 3;
-      const soft = ctx.createBiquadFilter(); soft.type = "highshelf"; soft.frequency.value = 4200; soft.gain.value = -6;
-      const room = ctx.createConvolver(); room.buffer = impulse(ctx, 3.2);
-      const wet = ctx.createGain(); wet.gain.value = 0.32;
-      bus = ctx.createGain();
-      bus.connect(body); body.connect(soft); soft.connect(comp);
-      soft.connect(room); room.connect(wet); wet.connect(comp);
-      comp.connect(master); master.connect(ctx.destination);
-      return ctx;
-    }
-
-    // Karplus-Strong: a delay line one period long, filled with an excitation
-    // and fed back through a two-point average and a first-order all-pass that
-    // supplies the fractional remainder, so the loop is exactly one period and
-    // the string rings in tune (measured within a cent across all 13 strings).
-    function string(ctx, freq, vel, shape) {
-      const sr = ctx.sampleRate, len = Math.round(sr * 3.2);
-      let P = sr / freq + 0.5, N = Math.floor(P), frac = P - N; // the average below reads one sample ahead: −½ sample
-      if (frac < 0.1) { N -= 1; frac += 1; } // keep the all-pass in its accurate range
-      const C = (1 - frac) / (1 + frac);
-      const line = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        const w = shape ? shape[Math.floor((i / N) * shape.length)] : 0;
-        line[i] = 0.65 * w + 0.35 * (Math.random() * 2 - 1);
-      }
-      // softer plucks are rounder: smooth the excitation before it rings
-      const passes = Math.round((1 - vel) * 4);
-      for (let p = 0; p < passes; p++) for (let i = 0; i < N; i++) line[i] = 0.5 * (line[i] + line[(i + 1) % N]);
-      let mean = 0; for (let i = 0; i < N; i++) mean += line[i]; mean /= N;
-      for (let i = 0; i < N; i++) line[i] -= mean;
-      const buf = ctx.createBuffer(1, len, sr), out = buf.getChannelData(0);
-      const rho = 0.9992 - freq * 0.0000006; // higher strings die away sooner
-      let k = 0, peak = 1e-6, apIn = 0, apOut = 0;
-      for (let n = 0; n < len; n++) {
-        const a = line[k], b = line[(k + 1) % N];
-        out[n] = a;
-        const avg = 0.5 * (a + b);
-        const ap = C * avg + apIn - C * apOut; // all-pass: y = C·x + x₋₁ − C·y₋₁
-        apIn = avg; apOut = ap;
-        line[k] = rho * ap;
-        k = (k + 1) % N;
-        const m = Math.abs(a); if (m > peak) peak = m;
-      }
-      const g = 1 / peak, fadeFrom = len - Math.round(sr * 0.3);
-      for (let n = 0; n < len; n++) out[n] *= g * (n > fadeFrom ? (len - n) / (len - fadeFrom) : 1);
-      return buf;
-    }
-
+    const s = { live: false, ctx: null };
     s.start = () => { // must run inside a click / tap / key press
-      if (!s.ctx) s.ctx = build();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!s.ctx && AC) s.ctx = new AC();
       if (!s.ctx) return;
       if (s.ctx.state === "suspended") s.ctx.resume();
-      master.gain.setTargetAtTime(1, s.ctx.currentTime, 0.05);
       s.live = true;
     };
-
-    // strike string i (0…12)
-    s.pluck = (i, vel = 0.6, w, delay = 0) => {
-      if (!s.live) return;
-      const ctx = s.ctx, [name, hz] = KOTO[clamp(0, KOTO.length - 1, i)];
-      const src = ctx.createBufferSource();
-      src.buffer = string(ctx, hz, vel, w ? w.samples(64) : null);
-      const g = ctx.createGain(); g.gain.value = 0.34 * vel * (w ? Math.max(0.35, w.level) : 1);
-      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      src.connect(g);
-      if (pan) { pan.pan.value = (i / (KOTO.length - 1)) * 1.3 - 0.65; g.connect(pan); pan.connect(bus); } else g.connect(bus);
-      src.start(ctx.currentTime + delay);
-      s.last = [name, hz];
-      s.lastAt = performance.now();
-    };
-
-    s.update = () => {}; // notes stay exactly on pitch — nothing to follow
-
     document.addEventListener("visibilitychange", () => {
       if (!s.ctx) return;
       if (document.hidden) s.ctx.suspend();
@@ -899,6 +1166,7 @@
       store.set("mode", mode);
       const apply = () => { setTheme(mode === "day" ? "gofun" : "sumi", 0); if (onApply) onApply(); sync(); };
       if (reduced) return apply();
+      if (surfaceTo) return void surfaceTo(1, 0.45, () => { apply(); surfaceTo(0, 1.1); });
       gsap.timeline()
         .to(".wave", { opacity: 0, duration: 0.25, ease: "power1.in", onComplete: apply })
         .to(".wave", { opacity: 1, duration: 0.5, ease: "power1.out" });
@@ -945,7 +1213,8 @@
       entries.forEach((en) => {
         if (!en.isIntersecting) return;
         dio.unobserve(en.target);
-        decoders.get($("img", en.target)).reveal(0, 1.1);
+        const d = decoders.get($("img", en.target));
+        if (d) d.reveal(0, 1.1); // other prints (the About photographs) run their own decoders
       });
     }, { threshold: 0.25 });
     $$(".decode").forEach((w) => dio.observe(w));
@@ -1128,10 +1397,20 @@
      ======================================================================== */
   function initScrollPage() {
     startLenis();
+    window.scrollTo(0, 0);
+    openAbout().then((ok) => {
+      if (!ok) { openTree(); return loaded(); }
+      scrollBits();
+      setupPhotos(true);
+    });
+  }
+  // no WebGL2: the tree is written in characters, and so are the photographs as they arrive
+  function openTree() {
     const canvas = $(".blossom");
     const tree = canvas ? createBlossom(canvas) : null;
     setupModes(() => tree && tree.recolor());
     scrollBits();
+    setupPhotos();
     if (!tree) return;
     const chrome = [".bar", ".about-hero__jp", ".about-hero__gloss"];
     if (reduced) return tree.grow(0);
@@ -1140,6 +1419,54 @@
       tree.grow(4.2);
       gsap.to(chrome, { opacity: 1, duration: 1.4, ease: "power2.out", stagger: 0.15, delay: 1.2 });
     });
+  }
+
+  /* ---- photographs: six prints on a wall, each decoding out of characters as it
+     arrives. Click one and it opens on its own beside a few lines about the
+     photographer, tuning in again; click anywhere or press Esc to put it back. ---- */
+  function setupPhotos(afloat = false) { // afloat: they lie in the water (js/water.js), so there is nothing to draw here
+    const prints = $$(".photos__print"), view = $(".photo-view");
+    if (!prints.length || !view) return;
+    const decoders = afloat ? [] : prints.map((p) => makeDecoder($("img", p)));
+    const io = new IntersectionObserver((entries) => {
+      entries.filter((en) => en.isIntersecting).forEach((en, k) => {
+        io.unobserve(en.target);
+        decoders[prints.indexOf(en.target)].reveal(k * 0.09, 1.1);
+      });
+    }, { threshold: 0.25 });
+    if (!afloat) prints.forEach((p) => io.observe(p));
+
+    const stage = $(".photo-view__stage", view), img = $("img", stage), lens = afloat ? { reveal: () => gsap.fromTo(img, { opacity: 0 }, { opacity: 1, duration: 0.9, ease: "power1.out", overwrite: true }) } : makeDecoder(img);
+    const jp = $(".photo-view__jp", view), [name, life] = $$(".photo-view__name span", view);
+    const bio = $(".photo-view__bio", view), [workJp, work] = $$(".photo-view__work span", view);
+    const close = $(".photo-view__close", view);
+    let from = null;
+    function open(p) {
+      const d = p.dataset, src = $("img", p);
+      from = p;
+      stage.style.setProperty("--ar", p.style.getPropertyValue("--ar"));
+      img.src = src.currentSrc || src.src;
+      img.alt = src.alt;
+      jp.textContent = d.jp; name.textContent = d.name; life.textContent = d.life;
+      bio.textContent = d.bio; workJp.textContent = d.workJp; work.textContent = d.work;
+      view.scrollTop = 0;
+      view.classList.add("is-open");
+      if (lenis) lenis.stop(); else root.style.overflow = "hidden";
+      close.focus({ preventScroll: true });
+      if (reduced) return;
+      lens.reveal(0.12, 1);
+      gsap.fromTo([jp, ...$(".photo-view__about", view).children], { opacity: 0, y: 10 },
+        { opacity: 1, y: 0, duration: 0.8, stagger: 0.06, delay: 0.3, ease: "power2.out", overwrite: true });
+    }
+    function shut() {
+      if (!view.classList.contains("is-open")) return;
+      view.classList.remove("is-open");
+      if (lenis) lenis.start(); else root.style.overflow = "";
+      if (from) from.focus({ preventScroll: true });
+    }
+    prints.forEach((p) => p.addEventListener("click", () => open(p)));
+    view.addEventListener("click", shut); // anywhere, the photograph included
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
   }
 
   /* ---- mono no aware ----------------------------------------------------
@@ -1497,6 +1824,14 @@
   function initProject() {
     startLenis();
     window.scrollTo(0, 0);
+    const kind = $(".proj").dataset.object; // the project's own object; without WebGL2 the name and the screens stand on their own
+    let able = false; try { able = !!document.createElement("canvas").getContext("webgl2"); } catch {}
+    if (kind && !able) { setupModes(); return loaded(); }
+    if (kind) return (kind === "pebbles" ? openPebbles() : openDesk(kind)).catch((err) => { console.warn(kind + ": falling back —", err); root.classList.remove("has-stream"); setupModes(); }).then(loaded);
+    openProject().then((ok) => { if (!ok) { openCharacters(); loaded(); } });
+  }
+  // no WebGL2: the name written in characters, breaking apart into a ring of phones
+  function openCharacters() {
     const hero = $(".proj-hero");
     const field = createTitleField($(".wave"), hero.dataset.title, hero.dataset.jp);
     setupModes(() => field.recolor());
@@ -1652,4 +1987,9 @@
       adopt: (row, imgs, fades, followers, endAt) => ba.adopt(row, imgs, fades, followers, endAt),
     };
   }
+
+  // everything above is ready: open the page
+  if (page === "home") initHome();
+  else if (page === "project") initProject();
+  else initScrollPage();
 })();

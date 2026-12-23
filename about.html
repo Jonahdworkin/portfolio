@@ -12,11 +12,25 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=39" />
+  <!-- just the words cut into the stone -->
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@800&text=%E7%89%A9%E3%81%AE%E5%93%80%E3%82%8C&display=swap" rel="stylesheet" media="print" onload="this.media='all'" data-fonts="carved" />
+  <!-- the lettering loads alongside the page, so the loading screen never waits for it -->
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" data-fonts="all" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&family=Shippori+Mincho:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500&display=swap" rel="stylesheet" /></noscript>
+  <script>/* night unless you chose day, from the very first frame */
+    try { if (localStorage.getItem("mode") !== "day") throw 0; } catch (e) { var r = document.documentElement.style; r.setProperty("--bg", "rgb(22, 22, 20)"); r.setProperty("--ink", "rgb(241, 239, 234)"); r.setProperty("--muted", "rgb(142, 140, 134)"); }
+  </script>
+  <link rel="modulepreload" href="assets/vendor/three.module.min.js" />
+  <link rel="stylesheet" href="css/style.css?v=65" />
 </head>
 <body data-page="about">
   <div class="curtain" aria-hidden="true"></div>
+  <!-- while the tree is grown. Fades by itself if anything goes wrong (css) -->
+  <div class="loader" role="status">
+    <span class="loader__bud" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="loader__word mono">Loading</span>
+  </div>
+  <noscript><style>.loader { display: none; }</style></noscript>
   <header class="bar">
     <a href="index.html" class="bar__brand mono">Jonah Dworkin</a>
     <nav class="bar__links mono" aria-label="Primary">
@@ -26,18 +40,56 @@
     <a href="about.html#contact" class="bar__contact mono" data-scramble>Contact</a>
   </header>
 
+  <!-- a cherry tree on a rock, standing against the page: its shadow falls across the name, its petals down the photographs (js/bonsai.js, js/sakura.js) -->
+  <canvas class="stream" aria-hidden="true"></canvas>
+
   <main id="top">
-    <!-- mono no aware: a blossom tree written in characters; petals fall, turn red while they fall, and fade -->
+    <!-- mono no aware: a blossom tree; petals turn red while they fall, and fade. Without WebGL2 it is written in characters -->
     <section class="about-hero" aria-label="Mono no aware">
       <canvas class="blossom" aria-hidden="true"></canvas>
-      <h1 class="sr-only">About Jonah Dworkin — mono no aware, the beauty of things that pass</h1>
+      <h1 class="about-hero__name" aria-label="Jonah Dworkin"><span>Jonah</span> <span>Dworkin</span></h1>
       <p class="about-hero__jp jp" aria-hidden="true">物の哀れ</p>
-      <p class="about-hero__gloss mono" aria-hidden="true"><span>Mono no aware</span><span>The beauty of things that pass</span></p>
+      <p class="about-hero__gloss gloss mono" aria-hidden="true"><span>Mono no aware</span><span>The beauty of things that pass</span></p>
     </section>
 
     <section class="about" id="about">
       <p class="label mono"><span class="jp">私</span>About</p>
       <p class="about__text" data-words>I'm Jonah Dworkin. I design iPhone apps, mostly for music.</p>
+    </section>
+
+    <!-- photographs: six Japanese photographs laid out like prints on a wall; click one for the photographer.
+         All six are public domain in Japan (photographs published before 1957, PD-Japan-oldphoto);
+         scans from Wikimedia Commons:
+         commons.wikimedia.org/wiki/File:Teikō_Shiotani,_Bird's-eye_view_of_a_village,_published_1926.jpg
+         commons.wikimedia.org/wiki/File:Snow_-_1940_-_Yasui_Nakaji.png
+         commons.wikimedia.org/wiki/File:Osamu_Dazai_photographed_by_Tadahiko_Hayashi.jpg
+         commons.wikimedia.org/wiki/File:Papa_and_mama_and_the_children_-_1949_-_Ueda_Shōji.png
+         commons.wikimedia.org/wiki/File:Portrait_of_a_female_farmer_in_Ōmagari_Akita_Japan_-_August_1953_-_Kimura_Ihei.png
+         commons.wikimedia.org/wiki/File:A_woman_hurrying_along_a_snowy_road,_Aomori_1955.jpg
+         On a wide screen each print is placed by --x / --y / --w, in hundredths of the wall's width:
+         the top row stands on one line, the bottom row hangs from the next. -->
+    <section class="photos" id="photographs" aria-label="Japanese photographs">
+      <p class="label mono"><span class="jp">写真</span>Photographs</p>
+      <div class="photos__wall">
+        <button type="button" class="photos__print" style="--x: 64; --y: 11.4; --w: 19; --ar: 1.023" aria-haspopup="dialog"
+          data-jp="塩谷定好" data-name="Shiotani Teikō" data-life="1899–1988" data-work-jp="村の鳥瞰" data-work="Bird's-eye view of a village, 1925"
+          data-bio="Photographed the villages and sea of the Japan Sea coast near his home in Tottori, in soft, painterly prints made with a pocket-sized Kodak."><img src="assets/img/ph-01-shiotani-village.webp" alt="Shiotani Teikō, Bird's-eye view of a village, 1925 — tiled and thatched roofs seen from above" loading="lazy" decoding="async" /></button>
+        <button type="button" class="photos__print" style="--x: 31; --y: 36; --w: 26; --ar: 1.415" aria-haspopup="dialog"
+          data-jp="安井仲治" data-name="Yasui Nakaji" data-life="1903–1942" data-work-jp="雪" data-work="Snow, 1940"
+          data-bio="An Osaka amateur who moved through pictorialism, the New Photography and surrealism, and made each his own. He died at thirty-eight; Snow is from his last years."><img src="assets/img/ph-02-yasui-snow.webp" alt="Yasui Nakaji, Snow, 1940 — a drift of snow curling over a dark hollow" loading="lazy" decoding="async" /></button>
+        <button type="button" class="photos__print" style="--x: 43; --y: 6.2; --w: 16; --ar: 0.6725" aria-haspopup="dialog"
+          data-jp="林忠彦" data-name="Hayashi Tadahiko" data-life="1918–1990" data-work-jp="太宰治" data-work="Dazai Osamu at Lupin, Ginza, 1946"
+          data-bio="Photographed the ruins and the writers of postwar Tokyo. He caught the novelist Dazai Osamu on a bar stool in Ginza; Dazai died two years later."><img src="assets/img/ph-03-hayashi-dazai.webp" alt="Hayashi Tadahiko, Dazai Osamu at the bar Lupin in Ginza, 1946 — the novelist perched cross-legged on a bar stool" loading="lazy" decoding="async" /></button>
+        <button type="button" class="photos__print" style="--x: 0; --y: 8.4; --w: 38; --ar: 1.757" aria-haspopup="dialog"
+          data-jp="植田正治" data-name="Ueda Shōji" data-life="1913–2000" data-work-jp="パパとママとコドモたち" data-work="Papa, Mama and the Children, 1949"
+          data-bio="Worked all his life in Tottori, posing his family and friends on the sand dunes like figures on an empty stage — a playful stillness known as Ueda-chō, the Ueda style."><img src="assets/img/ph-04-ueda-papa-mama.webp" alt="Ueda Shōji, Papa, Mama and the Children, 1949 — a family standing far apart on the dunes against a white sky" loading="lazy" decoding="async" /></button>
+        <button type="button" class="photos__print" style="--x: 12; --y: 36; --w: 14; --ar: 0.6625" aria-haspopup="dialog"
+          data-jp="木村伊兵衛" data-name="Kimura Ihei" data-life="1901–1974" data-work-jp="秋田おばこ" data-work="A young woman of Akita, 1953"
+          data-bio="Japan's master of the Leica and the unposed moment. He went back to rural Akita again and again for twenty years; this portrait is the best known of those pictures."><img src="assets/img/ph-05-kimura-akita.webp" alt="Kimura Ihei, A young woman of Akita, 1953 — a farmer in a wide straw hat" loading="lazy" decoding="async" /></button>
+        <button type="button" class="photos__print" style="--x: 76; --y: 36; --w: 14; --ar: 0.6675" aria-haspopup="dialog"
+          data-jp="濱谷浩" data-name="Hamaya Hiroshi" data-life="1915–1999" data-work-jp="雪道を急ぐ女" data-work="Woman hurrying along a snowy road, Aomori, 1955"
+          data-bio="A Tokyo photographer who spent years in the snow country of the Japan Sea coast, recording lives the rest of Japan seldom saw. Collected in Snow Country (1956) and Japan's Back Coast (1957)."><img src="assets/img/ph-06-hamaya-snow-road.webp" alt="Hamaya Hiroshi, Woman hurrying along a snowy road, Aomori, 1955 — a figure wrapped in a blanket crossing the snow under a dark sea and sky" loading="lazy" decoding="async" /></button>
+      </div>
     </section>
 
     <footer class="contact" id="contact">
@@ -50,6 +102,21 @@
     </footer>
   </main>
 
+  <!-- one photograph on its own, beside a few lines about who made it (filled in from the print you click) -->
+  <div class="photo-view" role="dialog" aria-modal="true" aria-labelledby="photo-view-name" data-lenis-prevent>
+    <div class="photo-view__stage"><img alt="" /></div>
+    <div class="photo-view__text">
+      <p class="photo-view__jp jp" aria-hidden="true"></p>
+      <div class="photo-view__about">
+        <h2 class="photo-view__name mono"><span id="photo-view-name"></span><span></span></h2>
+        <p class="photo-view__bio"></p>
+        <p class="photo-view__work mono"><span class="jp"></span><span></span></p>
+        <p class="photo-view__credit mono">Public domain, via Wikimedia Commons</p>
+      </div>
+    </div>
+    <button type="button" class="photo-view__close mono">Close</button>
+  </div>
+
   <div class="controls mono" role="group" aria-label="Colour mode">
     <button type="button" data-mode="day" aria-pressed="false"><span class="jp">昼</span>Day</button>
     <button type="button" data-mode="night" aria-pressed="true"><span class="jp">夜</span>Night</button>
@@ -59,6 +126,6 @@
   <script src="assets/vendor/gsap.min.js"></script>
   <script src="assets/vendor/ScrollTrigger.min.js"></script>
   <script src="assets/vendor/lenis.min.js"></script>
-  <script src="js/main.js?v=62"></script>
+  <script src="js/main.js?v=155"></script>
 </body>
 </html>

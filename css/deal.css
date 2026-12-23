@@ -1,0 +1,54 @@
+/* The project pages: a name, one real thing, and the screens, on the bare page (js/pebbles.js, js/desk.js). Without WebGL2 the name and the screens stand on their own */
+.deal__name { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-54%); margin: 0; text-align: center; font: 600 min(20vw, 44vh)/.9 "Archivo", "Helvetica Neue", Arial, sans-serif; letter-spacing: -.045em; white-space: nowrap; }
+.deal__side { position: relative; padding: 0 var(--pad); min-height: 100vh; display: grid; align-content: center; justify-items: center; }
+.deal__strip { --gap: clamp(12px, 1.9vw, 30px); position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); width: 100%; max-width: calc(var(--n) * 27vh + (var(--n) - 1) * var(--gap)); }
+.deal__side--ask { min-height: 112vh; }
+.deal__side--ask .deal__strip { max-width: 32vh; }
+.deal .thumb { border-radius: 14%/6.6%; }
+.deal .thumb img { filter: none; }
+.deal__done { position: relative; height: 92vh; min-height: 480px; }
+.deal__end .proj-next { margin-top: 0; }
+/* over the glass and the screens, which are drawn behind the page */
+.has-stream .deal__name { opacity: 0; }
+.has-stream .deal .thumb img { opacity: 0; }
+.has-stream .deal .hero { cursor: auto; -webkit-user-select: auto; user-select: auto; }
+.is-over-glass, .is-over-glass .hero { cursor: grab; } .is-holding, .is-holding * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+main.deal { position: relative; z-index: 1; }
+/* the loading screen: the two sides come together as the page is made ready */
+.loader__pair { position: relative; display: block; width: 132px; height: 44px; animation: loader-in .6s .3s both; }
+.loader__pair i { position: absolute; top: 0; width: 62px; height: 44px; border: 1px solid var(--line-strong); border-radius: 50%; transition: transform 1.2s cubic-bezier(.3, .6, .3, 1); }
+.loader__pair i:first-child { left: 0; transform: translateX(calc(var(--load, 0) * 24px)); }
+.loader__pair i:last-child { right: 0; transform: translateX(calc(var(--load, 0) * -24px)); }
+.loader__disc { position: relative; display: block; width: 64px; height: 64px; border: 1px solid var(--line-strong); border-radius: 50%; animation: loader-in .6s .3s both; }
+.loader__disc i { position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 22%, var(--bg)); transform: scale(var(--load, 0)); transition: transform 1.2s cubic-bezier(.3, .6, .3, 1); }
+.loader__disc::after { content: ""; position: absolute; inset: 21px; border-radius: 50%; background: #7a5bb4; }
+.loader__slab { position: relative; display: block; width: 58px; height: 58px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 15px; animation: loader-in .6s .3s both; }
+.loader__slab i { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 20%, var(--bg)); transform: translateY(calc(100% - var(--load, 0) * 100%)); transition: transform 1.2s cubic-bezier(.3, .6, .3, 1); }
+
+/* Cue: a serif like the app's, and two films */
+.deal--cue .deal__name { font: 600 min(37vw, 66vh)/.9 "Source Serif 4", "New York", Georgia, serif; letter-spacing: -.05em; }
+@media (min-width: 701px) { .deal--cue .deal__name { font-size: min(35vw, 60vh); left: calc(min(35vw, 60vh) * -.93); } }
+.deal__strip--5 { max-width: calc(5 * 25vh + 4 * var(--gap)); }
+.deal__side--films .deal__strip { max-width: 150vh; }
+.deal .films__item { position: relative; margin: 0; }
+.deal .thumb--film { aspect-ratio: 4 / 3; border-radius: 8px; cursor: pointer; }
+.deal .films__sound { position: absolute; left: 0; top: 100%; margin: 0; padding: 14px 2px; font-size: 15px; }
+/* Apple Music: one phone at a time, to one side and then the other, so the glass has room beside it */
+.deal--am .deal__name { font: 600 min(16.4vw, 44vh)/.9 "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif; letter-spacing: -.055em; }
+.deal__side--solo { min-height: 108vh; }
+.deal__side--solo .deal__strip { max-width: min(38vh, 30vw); }
+.deal--am .thumb { aspect-ratio: 603 / 1278; }
+.deal__side--left .deal__strip { transform: translateX(-13vw); } .deal__side--right .deal__strip { transform: translateX(13vw); }
+.has-stream .deal .thumb video { opacity: 0 !important; }
+@media (max-width: 700px) {
+  .deal__name { font-size: 40vw; line-height: .9; white-space: normal; }
+  .deal__side { min-height: 108vh; }
+  .deal__strip { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); max-width: calc(2 * 31vh); }
+  .deal__side--ask .deal__strip { grid-template-columns: 1fr; max-width: min(58vw, 32vh); }
+  .deal--cue .deal__name { font-size: 46vw; }
+  .deal--am .deal__name { font-size: 31vw; }
+  .deal__strip--5 .thumb:nth-child(5) { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--gap) / 2); }
+  .deal__side--films .deal__strip { grid-template-columns: 1fr; gap: 56px; max-width: none; }
+  .deal__side--solo .deal__strip { max-width: min(56vw, 32vh); }
+  .deal__side--left .deal__strip { transform: translateX(-10vw); } .deal__side--right .deal__strip { transform: translateX(10vw); }
+}
